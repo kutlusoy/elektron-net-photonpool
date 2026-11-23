@@ -107,7 +107,7 @@ function render() {
   if (!p) return;
   $('#pool-name').textContent = p.name;
   document.title = pageTitle('', p.name);
-  const age = Date.now() / 1000 - p.node.tipTime;
+  const age = Math.max(0, Date.now() / 1000 - p.node.tipTime);
   $('#statusline').innerHTML = [
     `<span>net <b>${esc(p.network)}</b></span>`,
     `<span>height <b>${num(p.node.height)}</b></span>`,
@@ -151,13 +151,13 @@ function render() {
   const payoutsS = sortRows('payouts', pgP.items, { time: (x) => x.time, amount: (x) => x.amount, txid: (x) => x.txid || '' }, 'time');
   $('#pane-blocks').innerHTML = [`<span class="row-h">${hdr('blocks', [['height', 'HEIGHT', 9], ['time', 'AGE', 8], ['mode', 'MODE', 7, false, 1], ['finder', 'FINDER', wide('blocks') ? fwk : 17, false, 1], ['status', 'STATE', 8, false, 1]], 'height')}</span>`]
     .concat(blocksS.map((b) => {
-      const a = Date.now() / 1000 - b.time;
+      const a = Math.max(0, Date.now() / 1000 - b.time);
       const cls = b.status === 'mature' ? 'dim' : b.status === 'orphaned' ? 'err' : 'c3';
       return `${linkPad(b.url, num(b.height), 9)}${pad(a < 3600 ? Math.floor(a / 60) + 'm' : (a / 3600).toFixed(1) + 'h', 8)}${pad(modeLabel[b.mode] || b.mode, 7)}${fit(b.finder, wide('blocks') ? fwk : 17, wide('blocks'))}${span(cls, b.status)}`;
     })).concat(pgB.bar).join('\n');
   $('#pane-payouts').innerHTML = [`<span class="row-h">${hdr('payouts', [['time', 'AGE', 8], ['amount', 'AMOUNT', 15], ['txid', 'TX', 6, false, 1]], 'time')}</span>`]
     .concat(payoutsS.map((x) => {
-      const a = Date.now() / 1000 - x.time;
+      const a = Math.max(0, Date.now() / 1000 - x.time);
       return `${pad(a < 3600 ? Math.floor(a / 60) + 'm' : (a / 3600).toFixed(1) + 'h', 8)}${pad(coins(x.amount), 15)}${link(txUrl(p.explorerUrl, x.txid), wide('payouts') ? (x.txid || '') : short(x.txid || '', 6, 4), 'c1')}`;
     })).concat(pgP.bar).join('\n') || span('dim', 'no payouts yet');
   Stats.S.devices = view.devices;
