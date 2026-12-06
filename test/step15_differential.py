@@ -21,7 +21,7 @@ MUHASH_H, FIX_H = 50, 110
 rnd = random.Random(SEED)
 POOL = [p2wpkh_script(i) for i in range(40)]
 SCRIPTS = [b"\x51"] + POOL
-def addr(script): return encode_segwit_address("bcrt", 0, list(script[2:]))
+def addr(script): return encode_segwit_address("rbe", 0, list(script[2:]))
 
 def tx_raw(inputs, outs):
     vin = b"".join(t + struct.pack("<I", n) + b"\x00" + struct.pack("<I", 0xfffffffd) for t, n in inputs)

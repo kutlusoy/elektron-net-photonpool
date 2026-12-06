@@ -9,7 +9,7 @@ API = 18981
 
 def prog(i): return hashlib.sha256(b"photon-test-key-%d" % i).digest()[:20]
 
-def write_cfg(path, hrp="bcrt", network="regtest", count=8):
+def write_cfg(path, hrp="rbe", network="regtest", count=8):
     addrs = [encode_segwit_address(hrp, 0, list(prog(i))) for i in range(1, count + 1)]
     open(path, "w").write(f'''[node]
 rpc_url = "http://127.0.0.1:{RPCPORT}"
@@ -65,7 +65,7 @@ with Harness("step08") as h:
 
     bad_hrp = os.path.join(h.node.datadir + "-bad1.toml"); write_cfg(bad_hrp, hrp="be")
     r = photond(bad_hrp, "check")
-    h.check("mainnet-prefixed addresses on a regtest config are refused", r.returncode != 0 and "expected bcrt" in r.stderr, r.stderr.strip()[-120:])
+    h.check("mainnet-prefixed addresses on a regtest config are refused", r.returncode != 0 and "expected rbe" in r.stderr, r.stderr.strip()[-120:])
     bad_net = os.path.join(h.node.datadir + "-bad2.toml"); write_cfg(bad_net, hrp="be", network="mainnet")
     r = photond(bad_net, "check")
     h.check("config for another chain than the node is refused", r.returncode != 0 and "node is on chain regtest" in r.stderr, r.stderr.strip()[-120:])

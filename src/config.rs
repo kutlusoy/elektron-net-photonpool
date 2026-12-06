@@ -455,8 +455,8 @@ impl Config {
     pub fn network(&self) -> Result<Network> {
         Ok(match self.pool.network.as_str() {
             "mainnet" => Network { hrp: "be", chain: "main", min_height: 170_000 },
-            "testnet" => Network { hrp: "tb", chain: "test", min_height: 260 },
-            "regtest" => Network { hrp: "bcrt", chain: "regtest", min_height: 110 },
+            "testnet" => Network { hrp: "tbe", chain: "test", min_height: 260 },
+            "regtest" => Network { hrp: "rbe", chain: "regtest", min_height: 110 },
             other => bail!("unknown network {other}"),
         })
     }

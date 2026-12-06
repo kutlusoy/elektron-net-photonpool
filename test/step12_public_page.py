@@ -7,12 +7,12 @@ from stratum_testlib import *
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PHOTOND = os.environ.get("PHOTOND", os.path.join(ROOT, "target", "release", "photond"))
 API, PUB, POOLPORT = 18981, 18982, 18333
-def addr(label): return encode_segwit_address("bcrt", 0, list(hashlib.sha256(label).digest()[:20]))
+def addr(label): return encode_segwit_address("rbe", 0, list(hashlib.sha256(label).digest()[:20]))
 def prog(i): return hashlib.sha256(b"photon-test-key-%d" % i).digest()[:20]
 MINER = addr(b"public-test-miner")
 
 def write_cfg(path):
-    addrs = [encode_segwit_address("bcrt", 0, list(prog(i))) for i in range(1, 5)]
+    addrs = [encode_segwit_address("rbe", 0, list(prog(i))) for i in range(1, 5)]
     open(path, "w").write(f'''[node]
 rpc_url = "http://127.0.0.1:{RPCPORT}"
 auth = "t:t"

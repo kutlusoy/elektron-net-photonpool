@@ -14,7 +14,7 @@ PHOTOND = os.environ.get("PHOTOND", os.path.join(ROOT, "target", "release", "pho
 API, POOLPORT = 18981, 18333
 PASS, WRONG = "correct horse battery staple", "not the passphrase"
 FEE = 0.01
-def addr(label): return encode_segwit_address("bcrt", 0, list(hashlib.sha256(label).digest()[:20]))
+def addr(label): return encode_segwit_address("rbe", 0, list(hashlib.sha256(label).digest()[:20]))
 
 def write_cfg(path, min_payout=10000, max_outputs=100):
     open(path, "w").write(f'''[node]
