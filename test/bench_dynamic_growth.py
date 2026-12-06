@@ -18,7 +18,7 @@ END = 9 * PHASE
 def prog(i): return hashlib.sha256(b"photon-test-key-%d" % i).digest()[:20]
 
 def write_cfg(path):
-    addrs = [encode_segwit_address("bcrt", 0, list(prog(i))) for i in range(1, ADDRS + 1)]
+    addrs = [encode_segwit_address("rbe", 0, list(prog(i))) for i in range(1, ADDRS + 1)]
     open(path, "w").write(f'''[node]
 rpc_url = "http://127.0.0.1:{RPCPORT}"
 auth = "t:t"
@@ -50,7 +50,7 @@ def cpu_s(pid):
     f = open(f"/proc/{pid}/stat").read().split(")")[1].split()
     return (int(f[11]) + int(f[12])) / os.sysconf("SC_CLK_TCK")
 
-account = encode_segwit_address("bcrt", 0, list(hashlib.sha256(b"bench-account").digest()[:20]))
+account = encode_segwit_address("rbe", 0, list(hashlib.sha256(b"bench-account").digest()[:20]))
 with Harness("bench-dynamic") as h:
     cfg = h.node.datadir + "-cfg.toml"; write_cfg(cfg)
     d = subprocess.Popen([os.path.join(TARGET, "photond"), "-c", cfg, "run"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

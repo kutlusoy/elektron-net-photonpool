@@ -9,7 +9,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PHOTOND = os.environ.get("PHOTOND", os.path.join(ROOT, "target", "release", "photond"))
 API, POOLPORT = 18981, 18333
 PASS = "correct horse battery staple"
-A = encode_segwit_address("bcrt", 0, list(hashlib.sha256(b"enc-acct-A").digest()[:20]))
+A = encode_segwit_address("rbe", 0, list(hashlib.sha256(b"enc-acct-A").digest()[:20]))
 
 def write_cfg(path):
     open(path, "w").write(f'''[node]

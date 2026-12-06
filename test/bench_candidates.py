@@ -8,7 +8,7 @@ PHOTOND = os.environ.get("PHOTOND", os.path.join(ROOT, "target", "release", "pho
 COUNTS = [int(x) for x in os.environ.get("COUNTS", "100,430,2000").split(",")]
 
 def cfg(path, count, backend):
-    addrs = [encode_segwit_address("bcrt", 0, list(hashlib.sha256(b"bench-%d" % i).digest()[:20])) for i in range(count)]
+    addrs = [encode_segwit_address("rbe", 0, list(hashlib.sha256(b"bench-%d" % i).digest()[:20])) for i in range(count)]
     open(path, "w").write(f'''[node]
 rpc_url = "http://127.0.0.1:{RPCPORT}"
 auth = "t:t"

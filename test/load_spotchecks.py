@@ -19,7 +19,7 @@ TXS, VARIANTS, RATE = int(os.environ.get("TXS", "2500")), int(os.environ.get("VA
 BMW = os.environ.get("BLOCKMAXWEIGHT", "300000")
 TICKS = os.sysconf("SC_CLK_TCK")
 
-def addr(i): return encode_segwit_address("bcrt", 0, list(hashlib.sha256(b"photon-test-key-%d" % i).digest()[:20]))
+def addr(i): return encode_segwit_address("rbe", 0, list(hashlib.sha256(b"photon-test-key-%d" % i).digest()[:20]))
 def summary(): return json.loads(urllib.request.urlopen(f"http://127.0.0.1:{API}/api/v1/summary", timeout=10).read())
 
 def cpu(pid):

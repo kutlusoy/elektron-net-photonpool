@@ -296,7 +296,7 @@ mod tests {
 
     #[test]
     fn addresses_are_masked() {
-        assert_eq!(mask("bcrt1qabcdefghijklmnopqrstuvwxyz"), "bcrt1q..wxyz");
+        assert_eq!(mask("rbe1qabcdefghijklmnopqrstuvwxyz"), "rbe1qa..wxyz");
         assert_eq!(mask("short"), "short");
     }
 }

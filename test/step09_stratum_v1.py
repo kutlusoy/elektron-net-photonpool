@@ -8,12 +8,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PHOTOND = os.environ.get("PHOTOND", os.path.join(ROOT, "target", "release", "photond"))
 API, STRATUM = 18981, 18333
 NADDR = 8
-MINER_ADDR = encode_segwit_address("bcrt", 0, list(hashlib.sha256(b"miner-account").digest()[:20]))
+MINER_ADDR = encode_segwit_address("rbe", 0, list(hashlib.sha256(b"miner-account").digest()[:20]))
 
 def prog(i): return hashlib.sha256(b"photon-test-key-%d" % i).digest()[:20]
 
 def write_cfg(path):
-    addrs = [encode_segwit_address("bcrt", 0, list(prog(i))) for i in range(1, NADDR + 1)]
+    addrs = [encode_segwit_address("rbe", 0, list(prog(i))) for i in range(1, NADDR + 1)]
     open(path, "w").write(f'''[node]
 rpc_url = "http://127.0.0.1:{RPCPORT}"
 auth = "t:t"

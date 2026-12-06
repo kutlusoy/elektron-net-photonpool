@@ -14,7 +14,7 @@ CONNS = int(os.environ.get("CONNS", "10000"))
 ADDRS = int(os.environ.get("ADDRS", "430"))
 
 def prog(i): return hashlib.sha256(b"sim-key-%d" % i).digest()[:20]
-account = encode_segwit_address("bcrt", 0, list(hashlib.sha256(b"sim-account").digest()[:20]))
+account = encode_segwit_address("rbe", 0, list(hashlib.sha256(b"sim-account").digest()[:20]))
 
 def fanout_tx(prev_txid, value, outputs=100, fee=2000):
     each = (value - fee) // outputs
@@ -23,7 +23,7 @@ def fanout_tx(prev_txid, value, outputs=100, fee=2000):
     return raw, each
 
 def write_cfg(path):
-    addrs = [encode_segwit_address("bcrt", 0, list(prog(i))) for i in range(ADDRS)]
+    addrs = [encode_segwit_address("rbe", 0, list(prog(i))) for i in range(ADDRS)]
     open(path, "w").write(f'''[node]
 rpc_url = "http://127.0.0.1:{RPCPORT}"
 auth = "t:t"

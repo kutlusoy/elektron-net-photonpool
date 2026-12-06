@@ -24,7 +24,7 @@ poll_ms = 100
 # Options: "mainnet" | "testnet" | "regtest". Must match the node.
 network = "mainnet"
 # Pool-owned addresses that receive block rewards in PPLNS/PPS mode and that Photon uses for the fee output (be1q... on mainnet).
-# Options: list of bech32 addresses of the network (be1q... mainnet, tb1q... testnet, bcrt1q... regtest).
+# Options: list of bech32 addresses of the network (be1q... mainnet, tbe1q... testnet, rbe1q... regtest).
 #          Required, unless payout.wallet and payout.wallet_addresses provision them from the node wallet.
 # More addresses give miners more independent search space; see doc-elektron/guideline-photon-architecture.md for sizing
 # (one address per ~2.8e14 H/s of pool hashrate, plus ~25 % headroom).

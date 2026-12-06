@@ -8,7 +8,7 @@ from stratum_testlib import *
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PHOTOND = os.environ.get("PHOTOND", os.path.join(ROOT, "target", "release", "photond"))
 API, POOLPORT = 18981, 18333
-def addr(label): return encode_segwit_address("bcrt", 0, list(hashlib.sha256(label).digest()[:20]))
+def addr(label): return encode_segwit_address("rbe", 0, list(hashlib.sha256(label).digest()[:20]))
 A, B, C = addr(b"acct-A"), addr(b"acct-B"), addr(b"acct-C")
 
 def write_cfg(path, dry_run):

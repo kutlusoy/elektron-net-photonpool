@@ -180,8 +180,8 @@ struct Link {
 pub async fn run(cfg: GatewayCfg) -> Result<()> {
     let net = match cfg.network.as_str() {
         "mainnet" => "be",
-        "testnet" => "tb",
-        "regtest" => "bcrt",
+        "testnet" => "tbe",
+        "regtest" => "rbe",
         o => bail!("unknown network {o}"),
     };
     let node = Arc::new(NodeRpc::new(&cfg.node_rpc_url, &cfg.node_auth)?);
