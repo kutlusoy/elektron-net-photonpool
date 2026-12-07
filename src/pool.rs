@@ -489,20 +489,66 @@ impl Pool {
         }
     }
 
-    async fn build_solo(&self, address: &str, tip: &str) -> Result<SoloEntry> {
-        let script = script_for_address(address, self.cfg.network()?.hrp)?;
-        let g: Gbt = serde_json::from_value(self.node.template(address).await?)?;
-        if g.previousblockhash != tip {
-            bail!("tip moved while building a solo candidate");
+    /// Direct-payout candidates of several solo accounts from one `getattestationbatch` call per 500 accounts.
+    /// The accounts share one template and one copy of its transactions (also with the pool candidates of the epoch
+    /// when the transactions are the same). The coinbase is rebuilt locally and must equal the node's (`from_batch`);
+    /// besides that `spot_check` of the candidates are validated by the node with a block proposal, as for the pool candidates.
+    async fn build_solo_many(&self, epoch: &Arc<Epoch>, addrs: &[String]) -> Result<Vec<(String, Arc<SoloEntry>)>> {
+        const CHUNK: usize = 500;
+        let hrp = self.cfg.network()?.hrp;
+        let mut out = Vec::new();
+        for chunk in addrs.chunks(CHUNK) {
+            let mut accounts: Vec<(String, Vec<u8>)> = Vec::new();
+            for a in chunk {
+                if let Ok(script) = script_for_address(a, hrp) {
+                    accounts.push((a.clone(), script));
+                }
+            }
+            if accounts.is_empty() {
+                continue;
+            }
+            let scripts: Vec<String> = accounts.iter().map(|(_, s)| hex::encode(s)).collect();
+            let bt: BatchTemplate = serde_json::from_value(self.node.attestation_batch(&scripts).await?)?;
+            if bt.tip != epoch.tip_hex {
+                bail!("tip moved while building solo candidates");
+            }
+            if bt.candidates.len() != accounts.len() {
+                bail!("node returned {} candidates for {} solo accounts", bt.candidates.len(), accounts.len());
+            }
+            let txs = match epoch.candidates.first().map(|c| c.txs.clone()).filter(|t| t.matches(&bt.transactions)) {
+                Some(t) => t,
+                None => Arc::new(TxSet::from_gbt(&bt.transactions)?),
+            };
+            let mut built: Vec<(String, Candidate)> = Vec::with_capacity(accounts.len());
+            for ((a, script), c) in accounts.iter().zip(&bt.candidates) {
+                match Candidate::from_batch(&bt, &txs, c, script) {
+                    Ok(cand) => built.push((a.clone(), cand)),
+                    Err(e) => self.event("err", format!("solo candidate of {a} rejected: {e}")),
+                }
+            }
+            let n = built.len();
+            let check = self.cfg.pool.spot_check.min(n);
+            let mut bad = HashSet::new();
+            for i in 0..check {
+                let idx = (i * n / check.max(1)).min(n - 1);
+                let c = &built[idx].1;
+                match self.node.proposal(&c.block_hex(c.version, c.curtime, 0)).await? {
+                    None => {}
+                    Some(r) if r.starts_with("inconclusive") => bail!("tip moved during validation"),
+                    Some(r) => {
+                        self.stats.candidates_rejected.fetch_add(1, Ordering::Relaxed);
+                        self.event("err", format!("solo candidate of {} rejected by node: {r}", built[idx].0));
+                        bad.insert(idx);
+                    }
+                }
+            }
+            out.extend(built.into_iter().enumerate().filter(|(i, _)| !bad.contains(i)).map(|(_, (a, c))| (a, Arc::new(SoloEntry::new(c)))));
         }
-        let c = Candidate::from_gbt(g, &script, None)?;
-        if let Some(r) = self.node.proposal(&c.block_hex(c.version, c.curtime, 0)).await? {
-            bail!("node rejected the solo candidate: {r}");
-        }
-        Ok(SoloEntry::new(c))
+        Ok(out)
     }
 
-    /// Returns the direct-payout candidate of a solo account for this epoch, building it when needed.
+    /// Returns the direct-payout candidate of a solo account for this epoch, building it when needed. The accounts that were
+    /// seen lately and have no candidate yet are built in the same call, so a burst of miners costs one call, not one each.
     pub async fn ensure_solo(&self, epoch: &Arc<Epoch>, address: &str) -> Result<Arc<SoloEntry>> {
         if let Some(e) = epoch.solo_entry(address) {
             return Ok(e);
@@ -511,12 +557,24 @@ impl Pool {
         if let Some(e) = epoch.solo_entry(address) {
             return Ok(e);
         }
-        if epoch.solo_count() >= self.cfg.payout.max_solo_accounts {
+        let room = self.cfg.payout.max_solo_accounts.saturating_sub(epoch.solo_count());
+        if room == 0 {
             bail!("solo account limit reached");
         }
-        let entry = Arc::new(self.build_solo(address, &epoch.tip_hex).await?);
-        epoch.solo.write().unwrap().insert(address.to_string(), entry.clone());
-        Ok(entry)
+        let mut want = vec![address.to_string()];
+        {
+            let m = self.solo_active.lock().unwrap();
+            want.extend(m.keys().filter(|a| a.as_str() != address && epoch.solo_entry(a).is_none()).cloned());
+        }
+        want.truncate(room);
+        let built = self.build_solo_many(epoch, &want).await?;
+        {
+            let mut w = epoch.solo.write().unwrap();
+            for (a, e) in built {
+                w.insert(a, e);
+            }
+        }
+        epoch.solo_entry(address).ok_or_else(|| anyhow::anyhow!("the node rejected the solo candidate"))
     }
 
     async fn prebuild_solo(self: Arc<Self>, epoch: Arc<Epoch>) {
@@ -525,9 +583,16 @@ impl Pool {
             m.retain(|_, t| t.elapsed() < Duration::from_secs(600));
             m.keys().cloned().collect()
         };
-        for a in addrs {
-            if self.ensure_solo(&epoch, &a).await.is_err() {
-                break;
+        let _guard = epoch.solo_build.lock().await;
+        let room = self.cfg.payout.max_solo_accounts.saturating_sub(epoch.solo_count());
+        let want: Vec<String> = addrs.into_iter().filter(|a| epoch.solo_entry(a).is_none()).take(room).collect();
+        if want.is_empty() {
+            return;
+        }
+        if let Ok(built) = self.build_solo_many(&epoch, &want).await {
+            let mut w = epoch.solo.write().unwrap();
+            for (a, e) in built {
+                w.insert(a, e);
             }
         }
     }
