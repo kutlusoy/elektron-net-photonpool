@@ -5,7 +5,7 @@ use crate::pool::{unix_now, Pool};
 use crate::rpc::NodeRpc;
 use anyhow::{anyhow, bail, Context, Result};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -188,6 +188,11 @@ impl Pool {
                     }
                 }
             }
+            if let Some(w) = &self.wallet {
+                if let Err(e) = self.consolidate(w, false).await {
+                    self.event("warn", format!("coin consolidation failed: {e}"));
+                }
+            }
             streak = if failed { (streak + 1).min(3) } else { 0 };
             let wait = self.cfg.payout.interval_secs.max(1) << streak;
             self.last_payout_at.store(unix_now() as u64, Ordering::Relaxed);
@@ -276,8 +281,12 @@ impl Pool {
             self.event("info", format!("dry run: would pay {} accounts, {:.8} coins in total", payable.len(), total as f64 / LEPTON as f64));
             return Ok(false);
         }
-        for chunk in payable.chunks(self.cfg.payout.max_outputs_per_tx.max(1)) {
-            let items = chunk.to_vec();
+        // A payout is one transaction with coins of the wallet as inputs, and the node refuses one above the standard weight.
+        // Such a payout is split into two of about the same total and each is sent on its own, again and again; an account
+        // that alone needs more coins than fit stays unpaid until the coins are merged.
+        let mut queue: VecDeque<Vec<(String, i64)>> = payable.chunks(self.cfg.payout.max_outputs_per_tx.max(1)).map(|c| c.to_vec()).collect();
+        let mut too_big = false;
+        while let Some(items) = queue.pop_front() {
             let id = self.ledger.call({
                 let items = items.clone();
                 move |c| ledger::begin_payout(c, &items, unix_now() as i64)
@@ -306,6 +315,18 @@ impl Pool {
                 Err(e) if e.to_string().contains("unreachable") => {
                     self.event("warn", format!("payout {id} outcome unknown ({e}), it will be reconciled with the wallet"));
                 }
+                Err(e) if is_max_weight_error(&e.to_string()) => {
+                    self.ledger.call(move |c| ledger::discard_payout(c, id)).await?;
+                    if items.len() > 1 {
+                        let (first, second) = split_by_amount(items);
+                        self.event("info", format!("a payout needs more coins than one transaction takes, split into {} and {} accounts", first.len(), second.len()));
+                        queue.push_front(second);
+                        queue.push_front(first);
+                    } else {
+                        too_big = true;
+                        self.event("warn", format!("{} needs more coins than fit into one transaction, the coins are merged first", items[0].0));
+                    }
+                }
                 Err(e) => {
                     self.ledger.call(move |c| ledger::fail_payout(c, id)).await?;
                     self.event("err", format!("payout {id} failed and was reverted: {e}"));
@@ -314,7 +335,66 @@ impl Pool {
                 }
             }
         }
+        if too_big {
+            if let Err(e) = self.consolidate(w, true).await {
+                self.event("warn", format!("coin consolidation failed: {e}"));
+            }
+        }
         Ok(any_failed)
+    }
+
+    /// Merges the smallest coins of the payout wallet when it holds more than `consolidate_above_coins`: `sendall` to a new address of the
+    /// wallet with exactly these coins as inputs. The batch is halved while the node says the transaction is too big. With `force` (a payout did not
+    /// fit) it also runs below the limit. Returns the number of transactions.
+    pub async fn consolidate(&self, w: &NodeRpc, force: bool) -> Result<usize> {
+        let cfg = &self.cfg.payout;
+        if cfg.dry_run || (cfg.consolidate_above_coins == 0 && !force) {
+            return Ok(0);
+        }
+        let limit = if force { 1 } else { cfg.consolidate_above_coins };
+        let listed = w.call("listunspent", json!([1])).await?;
+        let mut coins: Vec<(String, u64, i64)> = listed
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|u| Some((u["txid"].as_str()?.to_string(), u["vout"].as_u64()?, (u["amount"].as_f64()? * LEPTON as f64).round() as i64)))
+            .collect();
+        coins.sort_by_key(|c| c.2);
+        let mut txs = 0;
+        while coins.len() > limit && coins.len() > 1 && txs < cfg.consolidate_max_txs.max(1) {
+            let mut k = cfg.consolidate_batch.max(2).min(coins.len());
+            let mut done = false;
+            while k >= 2 {
+                let inputs: Vec<Value> = coins[..k].iter().map(|c| json!({"txid": c.0, "vout": c.1})).collect();
+                let address = w.call("getnewaddress", json!(["consolidation"])).await?;
+                let unlocked = self.unlock_wallet(w).await;
+                let fee_rate = self.payout_fee_rate().await;
+                let options = json!({"inputs": inputs});
+                let params = match fee_rate {
+                    Some(rate) => json!([[address], null, null, rate, options]),
+                    None => json!([[address], null, null, null, options]),
+                };
+                let res = w.call("sendall", params).await;
+                if unlocked {
+                    let _ = w.call("walletlock", json!([])).await;
+                }
+                match res {
+                    Ok(v) => {
+                        self.event("info", format!("consolidation: {k} coins merged, tx {}", v["txid"].as_str().unwrap_or_default()));
+                        coins.drain(..k);
+                        txs += 1;
+                        done = true;
+                        break;
+                    }
+                    Err(e) if is_max_weight_error(&e.to_string()) => k /= 2,
+                    Err(e) => return Err(e),
+                }
+            }
+            if !done {
+                break;
+            }
+        }
+        Ok(txs)
     }
 
     async fn unlock_wallet(&self, w: &NodeRpc) -> bool {
@@ -325,6 +405,56 @@ impl Pool {
     }
 }
 
+/// The node's wallet refuses a transaction above the standard weight (400,000 WU) with one of these messages.
+pub fn is_max_weight_error(message: &str) -> bool {
+    let m = message.to_ascii_lowercase();
+    m.contains("exceeds the maximum weight") || m.contains("transaction too large")
+}
+
+/// Two groups with about the same total: the amounts in descending order, each into the group that has less so far.
+pub fn split_by_amount(mut items: Vec<(String, i64)>) -> (Vec<(String, i64)>, Vec<(String, i64)>) {
+    items.sort_by(|a, b| b.1.cmp(&a.1));
+    let (mut first, mut second, mut totals) = (Vec::new(), Vec::new(), (0i64, 0i64));
+    for item in items {
+        if totals.0 <= totals.1 {
+            totals.0 += item.1;
+            first.push(item);
+        } else {
+            totals.1 += item.1;
+            second.push(item);
+        }
+    }
+    (first, second)
+}
+
 fn payout_comment(id: i64) -> String {
     format!("photon-payout-{id}")
+}
+
+#[cfg(test)]
+mod weight_tests {
+    use super::*;
+
+    #[test]
+    fn knows_the_weight_errors_of_the_wallet() {
+        assert!(is_max_weight_error("The inputs size exceeds the maximum weight. Please try sending a smaller amount or manually consolidating your wallet's UTXOs"));
+        assert!(is_max_weight_error("RPC error -4: Transaction too large."));
+        assert!(!is_max_weight_error("Insufficient funds"));
+    }
+
+    #[test]
+    fn splits_into_two_groups_of_about_the_same_total() {
+        let items: Vec<(String, i64)> = [900, 800, 700, 600, 500, 400, 300, 200, 100].iter().enumerate().map(|(i, a)| (format!("a{i}"), *a)).collect();
+        let (a, b) = split_by_amount(items.clone());
+        let sum = |g: &Vec<(String, i64)>| g.iter().map(|x| x.1).sum::<i64>();
+        assert_eq!(a.len() + b.len(), items.len());
+        assert!((sum(&a) - sum(&b)).abs() <= 100);
+        let mut names: Vec<_> = a.iter().chain(b.iter()).map(|x| x.0.clone()).collect();
+        names.sort();
+        assert_eq!(names.len(), 9);
+        names.dedup();
+        assert_eq!(names.len(), 9);
+        let (c, d) = split_by_amount(vec![("x".into(), 5), ("y".into(), 7)]);
+        assert_eq!((c.len(), d.len()), (1, 1));
+    }
 }
