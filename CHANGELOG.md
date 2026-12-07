@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+Pool (`photond`)
+- Solo candidates from one batch call: the solo accounts that were seen lately are built together with `getattestationbatch` (500 accounts per call) instead of one `getblocktemplate` and one full block proposal per account. The accounts share one copy of the transactions, the coinbase is rebuilt locally and compared with the node's, and `pool.spot_check` candidates per call are validated by the node with a block proposal. Measured with 99 solo accounts and a mempool of 6,000 mixed transactions (3,000 of them the size of a post-quantum payment): all miners hold the new job after 0.8 to 0.9 s instead of 25 s (stale work per miner and block 0.85 % instead of 22.6 %), 8 node calls per block instead of about 324, node CPU for 6 blocks 4.5 s instead of 183 s, pool memory 145 MB instead of 4.6 GB. Results: `elektron-net` `doc-elektron/benchmark-results-pq-pool-load.md`.
+
 ## 0.2.0-rc1 (release candidate for the first mainnet test)
 
 Pool (`photond`)
