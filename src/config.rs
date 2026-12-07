@@ -166,6 +166,16 @@ pub struct PayoutCfg {
     /// Fee rate in sat/vB when the explorer cannot be asked; 0 lets the node estimate (which fails on a chain without estimates).
     #[serde(default = "d_fee_fallback")]
     pub fee_rate_fallback: f64,
+    /// Above this many spendable coins in the payout wallet the smallest are merged into one (0 = never). Many small coins make a payout
+    /// expensive, and with post-quantum signatures (about 8 KB of witness per input) a transaction takes at most 48 of them.
+    #[serde(default = "d_consolidate_above")]
+    pub consolidate_above_coins: usize,
+    /// Most coins merged by one consolidation transaction; halved while the wallet says the transaction is too big.
+    #[serde(default = "d_consolidate_batch")]
+    pub consolidate_batch: usize,
+    /// Most consolidation transactions per payout run.
+    #[serde(default = "d_consolidate_txs")]
+    pub consolidate_max_txs: usize,
 }
 
 #[derive(Deserialize, Clone)]
@@ -243,6 +253,9 @@ fn d_interval() -> u64 { 600 }
 fn d_pass_env() -> String { "PHOTON_WALLET_PASSPHRASE".into() }
 fn d_maturity_poll() -> u64 { 30 }
 fn d_max_outputs() -> usize { 100 }
+fn d_consolidate_above() -> usize { 200 }
+fn d_consolidate_batch() -> usize { 100 }
+fn d_consolidate_txs() -> usize { 3 }
 
 #[derive(Deserialize)]
 pub struct NodeCfg {
@@ -611,7 +624,7 @@ mod tests {
         }
         same!(node.poll_ms, pool.refresh_secs, pool.spot_check, pool.backend, pool.autoscale_candidates, pool.min_candidates);
         same!(stratum.enabled, stratum.listen, stratum.initial_difficulty, stratum.min_difficulty, stratum.max_difficulty, stratum.share_secs, stratum.max_connections, stratum.idle_secs, stratum.min_job_interval_ms, stratum.max_jobs_per_sec, stratum.max_job_interval_ms, stratum.version_space_bits, stratum.clean_work_agents, stratum.label_extranonce_agents, stratum.extranonce_agents, stratum.adaptive_jobs, stratum.adaptive_min_interval_ms, stratum.require_address);
-        same!(payout.default_mode, payout.modes, payout.min_payout_leptons, payout.max_solo_accounts, payout.dry_run, payout.interval_secs, payout.wallet, payout.wallet_addresses, payout.wallet_passphrase_env, payout.maturity_poll_secs, payout.max_outputs_per_tx, payout.fee_rate, payout.fee_from_explorer, payout.fee_rate_fallback);
+        same!(payout.default_mode, payout.modes, payout.min_payout_leptons, payout.max_solo_accounts, payout.dry_run, payout.interval_secs, payout.wallet, payout.wallet_addresses, payout.wallet_passphrase_env, payout.maturity_poll_secs, payout.max_outputs_per_tx, payout.fee_rate, payout.fee_from_explorer, payout.fee_rate_fallback, payout.consolidate_above_coins, payout.consolidate_batch, payout.consolidate_max_txs);
         same!(payout.fee_pct.pplns, payout.fee_pct.pps, payout.pplns.window_factor, payout.pps.enabled, payout.pps.reserve_min, payout.pps.max_hashrate_share);
         same!(registry.enabled, registry.url, registry.name);
         same!(public.enabled, public.listen, public.name, public.stratum_host, public.trust_proxy, public.rate_per_min);

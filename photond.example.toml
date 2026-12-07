@@ -150,6 +150,15 @@ fee_from_explorer = true
 # Fee rate in sat/vB if the explorer cannot be asked; 0 lets the node estimate, which fails on a chain without estimates ("Fee estimation failed").
 # Options: number >= 0. Default 2.
 fee_rate_fallback = 2.0
+# Above this many spendable coins in the payout wallet the pool merges the smallest into one coin. Every input of a payout costs weight (about 68
+# vB with a normal signature, about 2,000 vB with a post-quantum signature), and a transaction may weigh at most 100,000 vB (400,000 WU): the node
+# refuses a payout that needs more coins than fit. The pool splits such a payout into several transactions by itself; merging the many small coins
+# beforehand keeps the number of transactions low. Options: whole number; 0 = never merge (a payout is still split). Default 200.
+consolidate_above_coins = 200
+# Most coins merged by one consolidation transaction. The batch is halved while the node says the transaction is too big. Options: whole number >= 2. Default 100.
+consolidate_batch = 100
+# Most consolidation transactions per payout run. Options: whole number >= 1. Default 3.
+consolidate_max_txs = 3
 
 [payout.fee_pct]
 # Pool fee in percent of the reward per mode. Solo has no fee. Options: number from 0 to 50. Defaults pplns 1.0, pps 2.0.

@@ -265,6 +265,23 @@ pub fn fail_payout(conn: &mut Connection, id: i64) -> Result<()> {
     Ok(())
 }
 
+/// Takes a payout back that the node refused for its weight: the balances are restored and the rows are removed, so that
+/// splitting a payout into smaller ones leaves no failed attempts in the history.
+pub fn discard_payout(conn: &mut Connection, id: i64) -> Result<()> {
+    let tx = conn.transaction()?;
+    let n = tx.execute("UPDATE payouts SET status = 'discarded' WHERE id = ?1 AND status = 'pending'", params![id])?;
+    if n == 1 {
+        tx.execute(
+            "UPDATE balance SET confirmed = confirmed + (SELECT amount FROM payout_items WHERE payout_id = ?1 AND account = balance.account) WHERE account IN (SELECT account FROM payout_items WHERE payout_id = ?1)",
+            params![id],
+        )?;
+        tx.execute("DELETE FROM payout_items WHERE payout_id = ?1", params![id])?;
+        tx.execute("DELETE FROM payouts WHERE id = ?1", params![id])?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
 pub fn pending_payouts(conn: &Connection) -> Result<Vec<i64>> {
     let mut st = conn.prepare("SELECT id FROM payouts WHERE status = 'pending'")?;
     let v = st.query_map([], |r| r.get(0))?.collect::<std::result::Result<_, _>>()?;
@@ -650,6 +667,29 @@ mod tests {
         assert_eq!(account_info(&c, "a").unwrap(), AccountInfo { confirmed: 0, pending: 0, paid: 3000 });
         assert!(pending_payouts(&c).unwrap().is_empty());
         assert!(begin_payout(&mut c, &items, 0).is_err(), "no double payout of the same balance");
+    }
+
+    #[test]
+    fn a_payout_the_node_refused_for_its_weight_leaves_no_trace() {
+        let mut c = db();
+        shares(&mut c, &[(1, "a", MODE_PPLNS, 3.0), (1, "b", MODE_PPLNS, 1.0)]);
+        record_block(&mut c, &block("h", MODE_PPLNS, 4000), 10.0, 0.0).unwrap();
+        set_block_status(&mut c, "h", "mature").unwrap();
+        let items = payable(&c, 1000).unwrap();
+        let id = begin_payout(&mut c, &items, 0).unwrap();
+        assert_eq!(liabilities(&c).unwrap(), 0);
+        discard_payout(&mut c, id).unwrap();
+        assert_eq!(liabilities(&c).unwrap(), 4000, "the balances are back");
+        assert!(pending_payouts(&c).unwrap().is_empty());
+        assert!(recent_payouts(&c, 10).unwrap().is_empty(), "no failed attempt in the history");
+        // the halves are paid on their own
+        let (first, second) = (vec![items[0].clone()], vec![items[1].clone()]);
+        for half in [first, second] {
+            let id = begin_payout(&mut c, &half, 0).unwrap();
+            finish_payout(&mut c, id, "tx").unwrap();
+        }
+        assert_eq!(liabilities(&c).unwrap(), 0);
+        assert_eq!(recent_payouts(&c, 10).unwrap().len(), 2);
     }
 
     #[tokio::test]
