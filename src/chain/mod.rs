@@ -3,12 +3,15 @@
 
 mod blocks;
 pub mod detail;
+mod indexer;
 mod model;
 mod poll;
+pub mod store;
 pub mod web;
 
 use crate::config::{Config, ExplorerCfg};
 use crate::rpc::NodeRpc;
+use store::Store;
 pub use blocks::{BlockInfo, Epoch};
 use anyhow::{bail, Context, Result};
 use std::sync::atomic::AtomicUsize;
@@ -116,6 +119,9 @@ pub struct Chain {
     sem: Semaphore,
     cache: std::sync::Mutex<Vec<(String, Arc<serde_json::Value>)>>,
     snap: watch::Sender<Arc<Snapshot>>,
+    store: Option<Arc<Store>>,
+    index: std::sync::Mutex<indexer::IndexState>,
+    pub hrp: &'static str,
     pub streams: AtomicUsize,
 }
 
@@ -128,10 +134,11 @@ impl Chain {
         if chain != net.chain {
             bail!("node is on chain {chain}, config says {}", cfg.pool.network);
         }
-        Ok(Self::new(cfg, node))
+        let store = if cfg.explorer.db_path.is_empty() { None } else { Some(Arc::new(Store::open(&cfg.explorer.db_path).with_context(|| format!("cannot open {}", cfg.explorer.db_path))?)) };
+        Ok(Self::new(cfg, node, store))
     }
 
-    fn new(cfg: &Config, node: NodeRpc) -> Arc<Chain> {
+    fn new(cfg: &Config, node: NodeRpc, store: Option<Arc<Store>>) -> Arc<Chain> {
         let (snap, _) = watch::channel(Arc::new(Snapshot::default()));
         Arc::new(Chain {
             cfg: cfg.explorer.clone(),
@@ -147,8 +154,15 @@ impl Chain {
             cache: std::sync::Mutex::new(Vec::new()),
             node,
             snap,
+            store,
+            index: std::sync::Mutex::new(Default::default()),
+            hrp: cfg.network().map(|n| n.hrp).unwrap_or("be"),
             streams: AtomicUsize::new(0),
         })
+    }
+
+    pub fn has_address_index(&self) -> bool {
+        self.store.is_some() && self.cfg.index_addresses
     }
 
     pub fn snapshot(&self) -> Arc<Snapshot> {

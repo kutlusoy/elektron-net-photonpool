@@ -150,7 +150,7 @@ mod tests {
 
     fn chain_for(url: &str) -> Arc<Chain> {
         let cfg: Config = toml::from_str(&format!("[service]\nmode = \"mempool\"\n[node]\nrpc_url = \"{url}\"\nauth = \"u:p\"\n[pool]\nnetwork = \"regtest\"\n")).unwrap();
-        Chain::new(&cfg, NodeRpc::new(url, "u:p").unwrap())
+        Chain::new(&cfg, NodeRpc::new(url, "u:p").unwrap(), None)
     }
 
     #[tokio::test]
@@ -193,7 +193,7 @@ mod tests {
         let mut cfg: Config = toml::from_str("[service]\nmode = \"mempool\"\n[node]\nrpc_url = \"http://127.0.0.1:9\"\nauth = \"u:p\"\n[explorer]\npoll_ms = 200\n[pool]\nnetwork = \"regtest\"\n").unwrap();
         let url = mock_node().await;
         cfg.node.rpc_url = url.clone();
-        let chain = Chain::new(&cfg, NodeRpc::new(&url, "u:p").unwrap());
+        let chain = Chain::new(&cfg, NodeRpc::new(&url, "u:p").unwrap(), None);
         let mut rx = chain.subscribe();
         tokio::spawn(chain.clone().run());
         tokio::time::timeout(Duration::from_secs(5), rx.changed()).await.unwrap().unwrap();

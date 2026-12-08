@@ -45,6 +45,12 @@ pub fn routes(chain: Arc<Chain>) -> Router {
         .route("/explorer/v1/search", get(|State(c): State<Arc<Chain>>, Query(q): Query<HashMap<String, String>>| async move {
             reply(c.search(q.get("q").map(String::as_str).unwrap_or("")).await)
         }))
+        .route("/explorer/v1/address/:addr", get(|State(c): State<Arc<Chain>>, Path(a): Path<String>| async move { reply(c.address(&a).await) }))
+        .route("/explorer/v1/address/:addr/txs", get(|State(c): State<Arc<Chain>>, Path(a): Path<String>, Query(q): Query<HashMap<String, String>>| async move {
+            let after = q.get("after").and_then(|s| s.split_once(':')).and_then(|(h, p)| Some((h.parse().ok()?, p.parse().ok()?)));
+            reply(c.address_txs(&a, after).await)
+        }))
+        .route("/explorer/v1/address/:addr/utxos", get(|State(c): State<Arc<Chain>>, Path(a): Path<String>| async move { reply(c.address_utxos(&a).await) }))
         .route("/explorer/v1/events", get(events))
         .with_state(chain)
 }
@@ -71,8 +77,14 @@ fn info_view(c: &Chain, s: &Content) -> Value {
         "connected": s.connected, "syncing": s.syncing,
         "tip": {"height": s.tip.height, "hash": s.tip.hash, "time": s.tip.time},
         "pruneDepth": super::prune_depth(&c.network), "retentionFromHeight": Chain::retention_from(&c.network, s), "minDifficultyRule": super::min_difficulty_rule(&c.network),
+        "index": index_view(c),
         "pq": {"activationHeight": c.cfg.pq_activation_height, "confirmations": super::PQ_CONFIRMATIONS, "active": c.pq_active(s.tip.height)},
     })
+}
+
+fn index_view(c: &Chain) -> Value {
+    let st = c.index_state();
+    json!({"addresses": c.has_address_index(), "from": st.low, "to": st.high, "percent": st.percent(), "complete": st.complete()})
 }
 
 fn mempool_view(s: &Content) -> Value {
@@ -181,11 +193,12 @@ pub async fn serve_standalone(cfg: Config, chain: Arc<Chain>) -> Result<()> {
     let listener = tokio::net::TcpListener::bind(&cfg.public.listen).await?;
     tracing::info!("photond {} (mempool mode) listening on {}", crate::version::release(), cfg.public.listen);
     tokio::spawn(chain.clone().run());
+    tokio::spawn(chain.clone().index_run());
     let music = crate::music::dir(&cfg.api.music_dir, &cfg.api.ui_dir);
     let playlist = music.clone();
     let gate = Gate { limiter: Arc::new(Limiter::new(cfg.public.rate_per_min)), trust_proxy: cfg.public.trust_proxy };
     let app = routes(chain)
-        .merge(crate::public::assets(&cfg.api.ui_dir, &["/", "/block/*id", "/tx/*txid", "/blocks", "/mempool-block/*n"]))
+        .merge(crate::public::assets(&cfg.api.ui_dir, &["/", "/block/*id", "/tx/*txid", "/blocks", "/mempool-block/*n", "/address/*addr"]))
         .route("/music/playlist.json", get(move || crate::music::playlist_response(playlist.clone())))
         .nest_service("/music", crate::music::files(music))
         .layer(middleware::from_fn_with_state(gate, guard));

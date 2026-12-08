@@ -233,6 +233,13 @@ projected_blocks = 8
 # Height from which spends of post-quantum outputs (witness version 2, EIP-2) are standard on this chain. Until then the explorer marks them as
 # nonstandard. The explorer counts 6 more blocks (the confirmation depth of the EIP). Options: -1 (no activation published) or a block height. Default -1.
 pq_activation_height = -1
+# SQLite file with the block history (kept for good) and the transaction and address index (kept for the retained blocks only). Empty: no store,
+# no address pages and no history. Options: a file path or "". Default "explorer.db".
+db_path = "explorer.db"
+# Index every output and input of the retained blocks by address. Options: true or false. Default true.
+index_addresses = true
+# Blocks read per minute while the retained window is read back after the first start (newest first). Options: whole number >= 1. Default 600.
+backfill_blocks_per_min = 600
 
 [public]
 # Public pool page and read-only API on their own listener (off by default). Put a TLS reverse proxy in front: systemd/Caddyfile.example.

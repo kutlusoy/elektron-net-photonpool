@@ -16,6 +16,9 @@ const SCAN_BLOCKS: usize = 10;
 const SPENT_LOOKUPS: usize = 25;
 /// Blocks per page of the block list.
 pub const BLOCKS_PAGE: u32 = 15;
+/// History rows per page of an address and unspent outputs listed for one.
+pub const ADDR_PAGE: usize = 25;
+const UTXO_LIMIT: usize = 100;
 
 pub enum DetailError {
     Bad(&'static str),
@@ -43,12 +46,12 @@ pub fn is_hash(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-fn lep(v: &Value) -> Option<i64> {
+pub(super) fn lep(v: &Value) -> Option<i64> {
     v.as_f64().map(|x| (x * LEPTONS).round() as i64)
 }
 
 /// Printable text inside a coinbase script (pool tags), runs of at least four characters.
-fn ascii_tag(hex: &str) -> String {
+pub(super) fn ascii_tag(hex: &str) -> String {
     let bytes: Vec<u8> = (0..hex.len() / 2).filter_map(|i| u8::from_str_radix(hex.get(i * 2..i * 2 + 2)?, 16).ok()).collect();
     let mut out: Vec<String> = Vec::new();
     let mut run = String::new();
@@ -78,7 +81,7 @@ fn witness_sizes(input: &Value) -> Vec<usize> {
 }
 
 /// PQ outputs created, PQ outputs spent and the witness bytes of those spends, for a transaction as the node reports it.
-fn pq_counts(t: &Value) -> (u64, u64, u64) {
+pub(super) fn pq_counts(t: &Value) -> (u64, u64, u64) {
     let outs = t["vout"].as_array().map_or(0, |a| a.iter().filter(|o| is_pq(&o["scriptPubKey"])).count() as u64);
     let (mut spends, mut bytes) = (0u64, 0u64);
     for i in t["vin"].as_array().into_iter().flatten() {
@@ -194,6 +197,21 @@ impl Chain {
         });
         let pq = data.as_ref().map(|d| d["tx"].as_array().into_iter().flatten().map(pq_counts).fold((0, 0, 0), |a, c| (a.0 + c.0, a.1 + c.1, a.2 + c.2))).filter(|c| c.0 + c.1 > 0);
         let weight = stats.as_ref().and_then(|s| s["total_weight"].as_u64()).or_else(|| data.as_ref().and_then(|d| d["weight"].as_u64()));
+        let kept = match (&data, h["height"].as_u64()) {
+            (None, Some(height)) if self.store.is_some() => self.store_call(move |s| s.block_row(height as u32)).await.ok().flatten(),
+            _ => None,
+        };
+        if let Some(k) = kept {
+            let w = k["weight"].as_u64();
+            return Ok(json!({
+                "pruned": true, "fromHistory": true, "hash": h["hash"], "height": h["height"], "prev": h["previousblockhash"], "next": h["nextblockhash"], "time": h["time"], "medianTime": h["mediantime"],
+                "version": h["version"], "versionHex": h["versionHex"], "bits": h["bits"], "nonce": h["nonce"], "difficulty": h["difficulty"], "merkleRoot": h["merkleroot"],
+                "confirmations": h["confirmations"], "nTx": k["nTx"], "size": k["size"], "weight": k["weight"], "fill": w.map(|w| w as f64 / (super::model::BLOCK_WEIGHT + 8_000) as f64),
+                "totalFees": k["totalFees"], "subsidy": k["subsidy"], "avgFee": Value::Null, "medianFee": k["medianFee"], "feeRange": k["feeRange"],
+                "coinbase": json!({"tag": k["tag"], "outputs": []}),
+                "pq": if k["pqOutputs"].as_u64().unwrap_or(0) + k["pqSpends"].as_u64().unwrap_or(0) > 0 { json!({"outputs": k["pqOutputs"], "spends": k["pqSpends"], "witnessBytes": Value::Null}) } else { Value::Null },
+            }));
+        }
         Ok(json!({
             "pruned": data.is_none(), "hash": h["hash"], "height": h["height"], "prev": h["previousblockhash"], "next": h["nextblockhash"], "time": h["time"], "medianTime": h["mediantime"],
             "version": h["version"], "versionHex": h["versionHex"], "bits": h["bits"], "nonce": h["nonce"], "difficulty": h["difficulty"], "merkleRoot": h["merkleroot"],
@@ -232,9 +250,20 @@ impl Chain {
         let mut raw = self.rpc_opt("getrawtransaction", json!([txid, 2])).await?;
         let mut block = raw.as_ref().and_then(|r| r["blockhash"].as_str()).map(String::from);
         if raw.is_none() {
-            let tries: Vec<String> = match hint.filter(|h| is_hash(h)) {
-                Some(h) => vec![h.to_ascii_lowercase()],
-                None => self.snapshot().c.recent.iter().rev().take(SCAN_BLOCKS).map(|b| b.hash.clone()).collect(),
+            let indexed = match (hint.filter(|h| is_hash(h)), self.store.is_some()) {
+                (None, true) => {
+                    let id = txid.clone();
+                    match self.store_call(move |s| s.tx_height(&id)).await.ok().flatten() {
+                        Some(height) => self.resolve(&height.to_string()).await.ok(),
+                        None => None,
+                    }
+                }
+                _ => None,
+            };
+            let tries: Vec<String> = match (hint.filter(|h| is_hash(h)), indexed) {
+                (Some(h), _) => vec![h.to_ascii_lowercase()],
+                (None, Some(h)) => vec![h],
+                (None, None) => self.snapshot().c.recent.iter().rev().take(SCAN_BLOCKS).map(|b| b.hash.clone()).collect(),
             };
             for h in tries {
                 if let Some(r) = self.rpc_opt("getrawtransaction", json!([txid, 2, h])).await? {
@@ -284,6 +313,39 @@ impl Chain {
             }
         }
         Ok(v)
+    }
+
+    /// The address as the index knows it. The index covers the blocks the node still has, so the figures are those of that window.
+    fn address_key(&self, addr: &str) -> Res<String> {
+        if self.store.is_none() || !self.cfg.index_addresses {
+            return Err(DetailError::Bad("the address index is switched off"));
+        }
+        let a = addr.trim().to_ascii_lowercase();
+        if a.len() > 100 || crate::addr::script_for_address(&a, self.hrp).is_err() {
+            return Err(DetailError::Bad("not a valid address of this network"));
+        }
+        Ok(a)
+    }
+
+    pub async fn address(&self, addr: &str) -> Res<Value> {
+        let a = self.address_key(addr)?;
+        let key = a.clone();
+        let mut v = self.store_call(move |s| s.address(&key)).await?;
+        let st = self.index_state();
+        v["address"] = json!(a);
+        v["index"] = json!({"from": st.low, "to": st.high, "target": st.target, "tip": st.tip, "percent": st.percent(), "complete": st.complete()});
+        Ok(v)
+    }
+
+    pub async fn address_txs(&self, addr: &str, after: Option<(u32, u32)>) -> Res<Value> {
+        let a = self.address_key(addr)?;
+        let (txs, more) = self.store_call(move |s| s.address_txs(&a, after, ADDR_PAGE)).await?;
+        Ok(json!({"txs": txs, "more": more}))
+    }
+
+    pub async fn address_utxos(&self, addr: &str) -> Res<Value> {
+        let a = self.address_key(addr)?;
+        Ok(json!(self.store_call(move |s| s.address_utxos(&a, UTXO_LIMIT)).await?))
     }
 
     /// What a search term is: a block (height or hash), a transaction, an address, or nothing the explorer knows.
@@ -374,7 +436,7 @@ mod tests {
         let url = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let cfg: Config = toml::from_str(&format!("[service]\nmode = \"mempool\"\n[node]\nrpc_url = \"{url}\"\nauth = \"u:p\"\n[pool]\nnetwork = \"regtest\"\n")).unwrap();
-        Chain::new(&cfg, NodeRpc::new(&url, "u:p").unwrap())
+        Chain::new(&cfg, NodeRpc::new(&url, "u:p").unwrap(), None)
     }
 
     #[test]
