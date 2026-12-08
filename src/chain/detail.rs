@@ -35,7 +35,7 @@ pub struct ScanState {
 /// How the index and the node's UTXO set relate for one address.
 fn scan_verdict(node: (i64, u64, u64), index: (i64, i64, Option<u32>), complete: bool) -> &'static str {
     let ((node_balance, node_n, node_height), (index_balance, index_n, index_to)) = (node, index);
-    if index_to.map_or(true, |t| t as u64 != node_height) {
+    if index_to.is_none_or(|t| t as u64 != node_height) {
         "behind"
     } else if node_balance == index_balance && node_n as i64 == index_n {
         "match"
@@ -116,7 +116,7 @@ pub(super) fn ascii_tag(hex: &str) -> String {
 
 /// A post-quantum output (EIP-2): witness version 2 with a 40 byte program, that is `OP_2 PUSH40`. Core reports it as `witness_unknown`.
 fn is_pq(script_pub_key: &Value) -> bool {
-    script_pub_key["type"] == "witness_unknown" && script_pub_key["hex"].as_str().map_or(false, |h| h.len() == 84 && h.starts_with("5228"))
+    script_pub_key["type"] == "witness_unknown" && script_pub_key["hex"].as_str().is_some_and(|h| h.len() == 84 && h.starts_with("5228"))
 }
 
 /// Witness of a PQ spend (EIP-2, SLH-DSA-SHA2-128s): the signature of 7,856 bytes and the public key of 32 bytes.
@@ -169,7 +169,7 @@ fn tx_json(t: &Value) -> Value {
         json!({"txid": i["txid"], "vout": i["vout"], "value": value, "address": sp["address"], "type": sp["type"], "sequence": i["sequence"], "pq": pq_input(i).is_some(), "pqBy": pq_input(i),
                "witness": sizes.len(), "witnessSizes": sizes, "witnessBytes": sizes.iter().sum::<usize>(), "script": i["scriptSig"]["hex"]})
     }).collect()).unwrap_or_default();
-    let is_coinbase = t["vin"].get(0).map_or(false, |i| i.get("coinbase").is_some());
+    let is_coinbase = t["vin"].get(0).is_some_and(|i| i.get("coinbase").is_some());
     let outputs: Vec<Value> = t["vout"].as_array().map(|a| a.iter().map(|o| {
         let sp = &o["scriptPubKey"];
         json!({"n": o["n"], "value": lep(&o["value"]), "address": sp["address"], "type": sp["type"], "script": sp["hex"], "pq": is_pq(sp)})
@@ -303,7 +303,7 @@ impl Chain {
         if !self.cfg.broadcast {
             return Err(BroadcastError::Off);
         }
-        if hex.is_empty() || hex.len() > BROADCAST_MAX || hex.len() % 2 != 0 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        if hex.is_empty() || hex.len() > BROADCAST_MAX || !hex.len().is_multiple_of(2) || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(BroadcastError::Bad("expected a transaction as hex"));
         }
         match self.rpc("sendrawtransaction", json!([hex])).await {
@@ -383,7 +383,7 @@ impl Chain {
             }
             None => {
                 v["status"] = json!({"confirmed": false});
-                if let Some(e) = self.rpc("getmempoolentry", json!([txid])).await.ok() {
+                if let Ok(e) = self.rpc("getmempoolentry", json!([txid])).await {
                     if v["fee"].is_null() {
                         v["fee"] = json!(lep(&e["fees"]["base"]));
                     }

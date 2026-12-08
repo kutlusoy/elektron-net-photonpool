@@ -188,7 +188,7 @@ pub fn project(entries: &[Entry], blocks: usize, max_weight: u64) -> (Vec<Proj>,
         rates.sort_by(|a, b| a.partial_cmp(b).unwrap());
         let mut cells: Vec<Cell> = taken.iter().map(|&t| Cell { id: entries[t].id.clone(), weight: entries[t].weight.min(u32::MAX as u64) as u32, fee: entries[t].fee }).collect();
         if cells.len() > MAX_CELLS {
-            cells.sort_by(|a, b| b.weight.cmp(&a.weight));
+            cells.sort_by_key(|b| std::cmp::Reverse(b.weight));
             cells.truncate(MAX_CELLS);
         }
         cells.sort_by(|a, b| (b.fee as u128 * a.weight as u128).cmp(&(a.fee as u128 * b.weight as u128)));

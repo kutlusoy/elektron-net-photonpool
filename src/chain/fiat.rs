@@ -100,7 +100,7 @@ impl Chain {
                 Ok(rate) => *f.quote.write().unwrap() = Some(Quote { rate, time: now() }),
                 Err(e) => {
                     tracing::warn!("fiat rate: {e:#}");
-                    if f.quote.read().unwrap().map_or(false, |q| q.time != 0) && f.quote().is_none() {
+                    if f.quote.read().unwrap().is_some_and(|q| q.time != 0) && f.quote().is_none() {
                         *f.quote.write().unwrap() = (f.fixed > 0.0).then_some(Quote { rate: f.fixed, time: 0 });
                     }
                 }

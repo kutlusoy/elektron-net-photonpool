@@ -104,8 +104,6 @@ impl Registry {
         Ok(rate)
     }
 
-    pub fn mempool_count(&self) -> usize { self.mempools.lock().unwrap().len() }
-
     /// True only for a block this pool recorded itself within the last 30 minutes.
     pub fn confirmed(&self, hash: &str) -> bool {
         let mut r = self.recent.lock().unwrap();

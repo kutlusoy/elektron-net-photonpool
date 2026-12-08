@@ -21,7 +21,7 @@ impl Chain {
         let mut down = false;
         loop {
             tokio::time::sleep(poll).await;
-            let due = last_hist.map_or(true, |t| t.elapsed() >= hist_every);
+            let due = last_hist.is_none_or(|t| t.elapsed() >= hist_every);
             let next = match self.cycle(&content, due).await {
                 Ok((c, refreshed)) => {
                     if down {

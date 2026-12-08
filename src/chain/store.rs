@@ -380,10 +380,6 @@ impl Store {
         let rows = q.query_map([limit], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<std::result::Result<_, _>>()?;
         Ok(rows)
     }
-
-    pub fn size_bytes(&self) -> Result<i64> {
-        Ok(self.db.lock().unwrap().query_row("SELECT page_count * page_size FROM pragma_page_count, pragma_page_size", [], |r| r.get(0))?)
-    }
 }
 
 fn delete_height(tx: &rusqlite::Transaction, height: u32) -> Result<()> {

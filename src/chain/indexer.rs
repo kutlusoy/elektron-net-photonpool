@@ -210,7 +210,7 @@ impl Chain {
             set(Some(low), Some(h));
             return Ok(Step::Forward);
         }
-        if low > target.max(1) && floor.map_or(true, |f| low > f) {
+        if low > target.max(1) && floor.is_none_or(|f| low > f) {
             match self.read_block(low - 1).await {
                 Ok(b) => {
                     let (h, next) = (b.height, b.next.clone());
