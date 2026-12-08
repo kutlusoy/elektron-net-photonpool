@@ -379,6 +379,7 @@ impl Chain {
         let key = a.clone();
         let mut v = self.store_call(move |s| s.address(&key)).await?;
         let st = self.index_state();
+        v["pending"] = self.pending_for(&a);
         v["address"] = json!(a);
         v["index"] = json!({"from": st.low, "to": st.high, "target": st.target, "tip": st.tip, "percent": st.percent(), "complete": st.complete()});
         Ok(v)

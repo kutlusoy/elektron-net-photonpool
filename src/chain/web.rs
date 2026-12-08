@@ -219,6 +219,7 @@ pub async fn serve_standalone(cfg: Config, chain: Arc<Chain>) -> Result<()> {
     tokio::spawn(chain.clone().run());
     tokio::spawn(chain.clone().index_run());
     tokio::spawn(chain.clone().pools_run());
+    tokio::spawn(chain.clone().pending_run());
     let music = crate::music::dir(&cfg.api.music_dir, &cfg.api.ui_dir);
     let playlist = music.clone();
     let gate = Gate { limiter: Arc::new(Limiter::new(cfg.public.rate_per_min)), trust_proxy: cfg.public.trust_proxy };

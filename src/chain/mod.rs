@@ -5,6 +5,7 @@ mod blocks;
 pub mod detail;
 mod indexer;
 mod model;
+mod pending;
 pub mod pools;
 mod poll;
 mod stats;
@@ -123,6 +124,7 @@ pub struct Chain {
     snap: watch::Sender<Arc<Snapshot>>,
     store: Option<Arc<Store>>,
     pools: pools::Pools,
+    pending: std::sync::Mutex<pending::Pending>,
     scan: tokio::sync::Mutex<detail::ScanState>,
     index: std::sync::Mutex<indexer::IndexState>,
     pub hrp: &'static str,
@@ -160,6 +162,7 @@ impl Chain {
             snap,
             store,
             pools: pools::Pools::new(cfg),
+            pending: Default::default(),
             scan: Default::default(),
             index: std::sync::Mutex::new(Default::default()),
             hrp: cfg.network().map(|n| n.hrp).unwrap_or("be"),

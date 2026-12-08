@@ -128,5 +128,9 @@ Mempool explorer, forks and replaced blocks
 - The block page marks a block that is not on the best chain (`stale` in `block/<id>`, confirmations below 0) with a REPLACED BLOCK box and a link to the winning block at that height. The page `/blocks` lists forks and replaced blocks, the dashboard strip marks a confirmed block whose height saw a replacement with a FORK chip.
 - German time spans read "vor 4m" (translation key `{t} ago`).
 
+Mempool explorer, unconfirmed transactions of an address
+- The address page has an UNCONFIRMED box (transaction, first seen, fee rate, change, RBF marker) and a "pending change" line in the balance box; it refreshes every 10 s and reloads the history when a transaction confirms. `GET /explorer/v1/address/<address>` carries `pending`.
+- A background table follows the mempool (new transactions read once, mined or dropped ones leave, at most 30 reads per 2 s, nothing above 50,000 transactions) and only runs with the address index. While it is still catching up the page says how far it is.
+
 Known limits
 - No real ASIC hardware test yet (first one: Bitaxe, see `doc-elektron/guideline-release-and-bitaxe-test.md`), Stratum V2 not implemented, no mainnet-scale benchmark, Docker images not yet built in CI.
