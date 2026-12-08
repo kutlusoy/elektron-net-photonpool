@@ -17,6 +17,9 @@ use tokio::sync::{watch, Semaphore};
 
 /// Blocks the node keeps (consensus: `MandatoryPruneDepth`); older blocks cannot be shown.
 /// Mandatory prune depth per network (`MandatoryPruneDepth` in the node's chainparams).
+/// Blocks after the activation height until PQ payments are confirmed (EIP-2).
+pub const PQ_CONFIRMATIONS: i64 = 6;
+
 pub fn prune_depth(network: &str) -> u32 {
     match network {
         "mainnet" | "testnet4" => 197_280,
@@ -154,6 +157,11 @@ impl Chain {
 
     pub fn subscribe(&self) -> watch::Receiver<Arc<Snapshot>> {
         self.snap.subscribe()
+    }
+
+    /// True once PQ spends are standard: the published activation height plus the confirmation depth of the EIP.
+    pub fn pq_active(&self, tip_height: u32) -> bool {
+        self.cfg.pq_activation_height >= 0 && tip_height as i64 >= self.cfg.pq_activation_height + PQ_CONFIRMATIONS
     }
 
     /// First block the node still has: what it reports, else tip minus the retention depth.

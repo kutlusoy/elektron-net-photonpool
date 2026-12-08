@@ -230,6 +230,9 @@ rpc_max_concurrent = 2
 # Number of projected blocks (the blocks the node would mine next from the mempool) shown by the explorer.
 # Options: whole number 1 to 16. Default 8.
 projected_blocks = 8
+# Height from which spends of post-quantum outputs (witness version 2, EIP-2) are standard on this chain. Until then the explorer marks them as
+# nonstandard. The explorer counts 6 more blocks (the confirmation depth of the EIP). Options: -1 (no activation published) or a block height. Default -1.
+pq_activation_height = -1
 
 [public]
 # Public pool page and read-only API on their own listener (off by default). Put a TLS reverse proxy in front: systemd/Caddyfile.example.

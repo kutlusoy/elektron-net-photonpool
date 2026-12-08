@@ -4,17 +4,30 @@
 use serde_json::{Map, Value};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
+use std::sync::Arc;
 
 /// Weight a block can hold for transactions: `MAX_BLOCK_WEIGHT` minus the weight the node reserves for the coinbase.
 pub const BLOCK_WEIGHT: u64 = 4_000_000 - 8_000;
 
+/// Transactions of one projected block that are kept for the block view; a larger block keeps its heaviest ones.
+pub const MAX_CELLS: usize = 3000;
+
 #[derive(Clone, Debug)]
 pub struct Entry {
+    pub id: String,
     /// Fee in leptons.
     pub fee: u64,
     pub weight: u64,
     /// Indexes of the in-mempool transactions this one spends from.
     pub parents: Vec<usize>,
+}
+
+/// One transaction of a projected block.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Cell {
+    pub id: String,
+    pub weight: u32,
+    pub fee: u64,
 }
 
 /// One projected block.
@@ -27,6 +40,8 @@ pub struct Proj {
     pub median: f64,
     pub low: f64,
     pub high: f64,
+    /// The transactions, highest fee rate first (shared, so a copy of the snapshot stays cheap).
+    pub cells: Arc<Vec<Cell>>,
 }
 
 /// What the projected blocks do not hold.
@@ -44,10 +59,11 @@ fn rate(e: &Entry) -> f64 {
 /// Entries of `getrawmempool true` (txid to object with `vsize`, `weight`, `fees.base`, `depends`).
 pub fn parse_entries(map: &Map<String, Value>) -> Vec<Entry> {
     let index: HashMap<&str, usize> = map.keys().enumerate().map(|(i, k)| (k.as_str(), i)).collect();
-    map.values()
-        .map(|e| {
+    map.iter()
+        .map(|(id, e)| {
             let vsize = e["vsize"].as_u64().unwrap_or(0);
             Entry {
+                id: id.clone(),
                 fee: (e["fees"]["base"].as_f64().unwrap_or(0.0) * 1e8).round() as u64,
                 weight: e["weight"].as_u64().unwrap_or(vsize * 4),
                 parents: e["depends"].as_array().map(|d| d.iter().filter_map(|t| t.as_str().and_then(|t| index.get(t).copied())).collect()).unwrap_or_default(),
@@ -170,7 +186,13 @@ pub fn project(entries: &[Entry], blocks: usize, max_weight: u64) -> (Vec<Proj>,
         }
         let mut rates: Vec<f64> = taken.iter().map(|&t| rate(&entries[t])).collect();
         rates.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        out.push(Proj { n_tx: taken.len() as u32, weight: used, fees, median: percentile(&rates, 0.5), low: percentile(&rates, 0.1), high: percentile(&rates, 0.9) });
+        let mut cells: Vec<Cell> = taken.iter().map(|&t| Cell { id: entries[t].id.clone(), weight: entries[t].weight.min(u32::MAX as u64) as u32, fee: entries[t].fee }).collect();
+        if cells.len() > MAX_CELLS {
+            cells.sort_by(|a, b| b.weight.cmp(&a.weight));
+            cells.truncate(MAX_CELLS);
+        }
+        cells.sort_by(|a, b| (b.fee as u128 * a.weight as u128).cmp(&(a.fee as u128 * b.weight as u128)));
+        out.push(Proj { n_tx: taken.len() as u32, weight: used, fees, median: percentile(&rates, 0.5), low: percentile(&rates, 0.1), high: percentile(&rates, 0.9), cells: Arc::new(cells) });
     }
     let mut rest = Rest::default();
     for (i, e) in entries.iter().enumerate() {
@@ -188,7 +210,7 @@ mod tests {
     use super::*;
 
     fn e(fee: u64, weight: u64, parents: &[usize]) -> Entry {
-        Entry { fee, weight, parents: parents.to_vec() }
+        Entry { id: String::new(), fee, weight, parents: parents.to_vec() }
     }
 
     #[test]
@@ -248,5 +270,17 @@ mod tests {
         let v = parse_entries(m.as_object().unwrap());
         assert_eq!((v[0].fee, v[0].weight, v[0].parents.len()), (100, 400, 0));
         assert_eq!((v[1].fee, v[1].weight, v[1].parents.clone()), (200, 200, vec![0]));
+    }
+
+    #[test]
+    fn a_block_keeps_its_transactions_by_fee_rate() {
+        let mut v = vec![e(100, 400, &[]), e(400, 400, &[]), e(200, 400, &[])];
+        for (i, x) in v.iter_mut().enumerate() {
+            x.id = format!("t{i}");
+        }
+        let (blocks, _) = project(&v, 1, 1200);
+        let ids: Vec<&str> = blocks[0].cells.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, vec!["t1", "t2", "t0"]);
+        assert_eq!(blocks[0].cells[0].weight, 400);
     }
 }

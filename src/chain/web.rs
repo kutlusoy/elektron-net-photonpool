@@ -30,6 +30,8 @@ pub fn routes(chain: Arc<Chain>) -> Router {
         .route("/explorer/v1/info", get(|State(c): State<Arc<Chain>>| async move { Json(info_view(&c, &c.snapshot().c)) }))
         .route("/explorer/v1/mempool", get(|State(c): State<Arc<Chain>>| async move { Json(mempool_view(&c.snapshot().c)) }))
         .route("/explorer/v1/mempool/blocks", get(|State(c): State<Arc<Chain>>| async move { Json(projected_view(&c.snapshot().c)) }))
+        .route("/explorer/v1/mempool/blocks/:n", get(|State(c): State<Arc<Chain>>, Path(n): Path<usize>| async move { cells_view(&c.snapshot().c, n) }))
+        .route("/explorer/v1/blocks/:height", get(|State(c): State<Arc<Chain>>, Path(h): Path<u32>| async move { Json(Value::Array(c.blocks_from(h).await.iter().map(block_json).collect())) }))
         .route("/explorer/v1/blocks", get(|State(c): State<Arc<Chain>>| async move { Json(recent_view(&c.snapshot().c)) }))
         .route("/explorer/v1/difficulty", get(|State(c): State<Arc<Chain>>| async move { Json(difficulty_view(&c.snapshot().c)) }))
         .route("/explorer/v1/fees", get(|State(c): State<Arc<Chain>>| async move { Json(fees_view(&c.snapshot().c)) }))
@@ -69,6 +71,7 @@ fn info_view(c: &Chain, s: &Content) -> Value {
         "connected": s.connected, "syncing": s.syncing,
         "tip": {"height": s.tip.height, "hash": s.tip.hash, "time": s.tip.time},
         "pruneDepth": super::prune_depth(&c.network), "retentionFromHeight": Chain::retention_from(&c.network, s), "minDifficultyRule": super::min_difficulty_rule(&c.network),
+        "pq": {"activationHeight": c.cfg.pq_activation_height, "confirmations": super::PQ_CONFIRMATIONS, "active": c.pq_active(s.tip.height)},
     })
 }
 
@@ -89,12 +92,23 @@ fn projected_view(s: &Content) -> Value {
     json!({"maxWeight": max, "blocks": blocks, "rest": {"nTx": r.n_tx, "weight": r.weight, "totalFees": r.fees}})
 }
 
-fn recent_view(s: &Content) -> Value {
+fn block_json(b: &super::BlockInfo) -> Value {
     let max = super::model::BLOCK_WEIGHT + 8_000;
-    Value::Array(s.recent.iter().rev().map(|b| {
-        json!({"height": b.height, "hash": b.hash, "time": b.time, "nTx": b.txs, "size": b.size, "weight": b.weight, "fill": b.weight as f64 / max as f64,
-               "totalFees": b.fees, "subsidy": b.subsidy, "medianFee": b.median, "feeRange": [b.low, b.high]})
-    }).collect())
+    json!({"height": b.height, "hash": b.hash, "time": b.time, "nTx": b.txs, "size": b.size, "weight": b.weight, "fill": b.weight as f64 / max as f64,
+           "totalFees": b.fees, "subsidy": b.subsidy, "medianFee": b.median, "feeRange": [b.low, b.high]})
+}
+
+fn recent_view(s: &Content) -> Value {
+    Value::Array(s.recent.iter().rev().map(block_json).collect())
+}
+
+/// The transactions of projected block `n` as `[txid, weight, fee]`, highest fee rate first.
+fn cells_view(s: &Content, n: usize) -> Response {
+    match s.mempool.projected.get(n) {
+        Some(b) => Json(json!({"n": n, "nTx": b.n_tx, "weight": b.weight, "maxWeight": super::model::BLOCK_WEIGHT, "medianFee": b.median, "feeRange": [b.low, b.high],
+            "cells": b.cells.iter().map(|c| json!([c.id, c.weight, c.fee])).collect::<Vec<_>>()})).into_response(),
+        None => (StatusCode::NOT_FOUND, Json(json!({"error": "not found"}))).into_response(),
+    }
 }
 
 fn difficulty_view(s: &Content) -> Value {
@@ -171,7 +185,7 @@ pub async fn serve_standalone(cfg: Config, chain: Arc<Chain>) -> Result<()> {
     let playlist = music.clone();
     let gate = Gate { limiter: Arc::new(Limiter::new(cfg.public.rate_per_min)), trust_proxy: cfg.public.trust_proxy };
     let app = routes(chain)
-        .merge(crate::public::assets(&cfg.api.ui_dir, &["/", "/block/*id", "/tx/*txid"]))
+        .merge(crate::public::assets(&cfg.api.ui_dir, &["/", "/block/*id", "/tx/*txid", "/blocks", "/mempool-block/*n"]))
         .route("/music/playlist.json", get(move || crate::music::playlist_response(playlist.clone())))
         .nest_service("/music", crate::music::files(music))
         .layer(middleware::from_fn_with_state(gate, guard));

@@ -59,7 +59,7 @@ pub fn epoch_for(tip: &Tip, start_time: u64) -> Epoch {
 }
 
 impl Chain {
-    async fn block_info(&self, height: u32) -> Result<BlockInfo> {
+    pub(super) async fn block_info(&self, height: u32) -> Result<BlockInfo> {
         let fields = json!(["blockhash", "height", "time", "txs", "total_size", "total_weight", "totalfee", "subsidy", "feerate_percentiles"]);
         let v = self.rpc("getblockstats", json!([height, fields])).await?;
         let p = v["feerate_percentiles"].as_array().cloned().unwrap_or_default();

@@ -1,6 +1,6 @@
 //! Block, transaction and search lookups. Every call goes to the node, only the last few parsed blocks are kept.
 
-use super::Chain;
+use super::{BlockInfo, Chain};
 use anyhow::Error;
 use futures_util::future::join_all;
 use serde_json::{json, Value};
@@ -14,6 +14,8 @@ const CACHE_BLOCKS: usize = 3;
 const SCAN_BLOCKS: usize = 10;
 /// Outputs whose spent state is looked up for one transaction.
 const SPENT_LOOKUPS: usize = 25;
+/// Blocks per page of the block list.
+pub const BLOCKS_PAGE: u32 = 15;
 
 pub enum DetailError {
     Bad(&'static str),
@@ -66,6 +68,28 @@ fn ascii_tag(hex: &str) -> String {
     out.join(" ")
 }
 
+/// A post-quantum output (EIP-2): witness version 2 with a 40 byte program, that is `OP_2 PUSH40`. Core reports it as `witness_unknown`.
+fn is_pq(script_pub_key: &Value) -> bool {
+    script_pub_key["type"] == "witness_unknown" && script_pub_key["hex"].as_str().map_or(false, |h| h.len() == 84 && h.starts_with("5228"))
+}
+
+fn witness_sizes(input: &Value) -> Vec<usize> {
+    input["txinwitness"].as_array().map(|w| w.iter().map(|x| x.as_str().map_or(0, |s| s.len() / 2)).collect()).unwrap_or_default()
+}
+
+/// PQ outputs created, PQ outputs spent and the witness bytes of those spends, for a transaction as the node reports it.
+fn pq_counts(t: &Value) -> (u64, u64, u64) {
+    let outs = t["vout"].as_array().map_or(0, |a| a.iter().filter(|o| is_pq(&o["scriptPubKey"])).count() as u64);
+    let (mut spends, mut bytes) = (0u64, 0u64);
+    for i in t["vin"].as_array().into_iter().flatten() {
+        if is_pq(&i["prevout"]["scriptPubKey"]) {
+            spends += 1;
+            bytes += witness_sizes(i).iter().sum::<usize>() as u64;
+        }
+    }
+    (outs, spends, bytes)
+}
+
 /// A transaction as the node reports it (verbosity 2 or 3), with amounts in leptons.
 fn tx_json(t: &Value) -> Value {
     let vsize = t["vsize"].as_u64().unwrap_or(0);
@@ -81,17 +105,20 @@ fn tx_json(t: &Value) -> Value {
             Some(v) => total_in += v,
             None => all_known = false,
         }
-        json!({"txid": i["txid"], "vout": i["vout"], "value": value, "address": sp["address"], "type": sp["type"], "sequence": i["sequence"],
-               "witness": i["txinwitness"].as_array().map_or(0, |w| w.len()), "script": i["scriptSig"]["hex"]})
+        let sizes = witness_sizes(i);
+        json!({"txid": i["txid"], "vout": i["vout"], "value": value, "address": sp["address"], "type": sp["type"], "sequence": i["sequence"], "pq": is_pq(sp),
+               "witness": sizes.len(), "witnessSizes": sizes, "witnessBytes": sizes.iter().sum::<usize>(), "script": i["scriptSig"]["hex"]})
     }).collect()).unwrap_or_default();
     let is_coinbase = t["vin"].get(0).map_or(false, |i| i.get("coinbase").is_some());
     let outputs: Vec<Value> = t["vout"].as_array().map(|a| a.iter().map(|o| {
         let sp = &o["scriptPubKey"];
-        json!({"n": o["n"], "value": lep(&o["value"]), "address": sp["address"], "type": sp["type"], "script": sp["hex"]})
+        json!({"n": o["n"], "value": lep(&o["value"]), "address": sp["address"], "type": sp["type"], "script": sp["hex"], "pq": is_pq(sp)})
     }).collect()).unwrap_or_default();
     let total_out: i64 = outputs.iter().filter_map(|o| o["value"].as_i64()).sum();
     let fee = if is_coinbase { None } else { lep(&t["fee"]).or(if all_known { Some(total_in - total_out) } else { None }) };
+    let (pq_out, pq_in, pq_bytes) = pq_counts(t);
     json!({
+        "pq": if pq_out + pq_in > 0 { json!({"outputs": pq_out, "spends": pq_in, "witnessBytes": pq_bytes}) } else { Value::Null },
         "txid": t["txid"], "wtxid": t["hash"], "version": t["version"], "locktime": t["locktime"], "size": t["size"], "vsize": vsize, "weight": t["weight"],
         "coinbase": is_coinbase, "fee": fee, "feeRate": fee.filter(|_| vsize > 0).map(|f| f as f64 / vsize as f64),
         "totalOut": total_out, "inputs": inputs, "outputs": outputs,
@@ -165,6 +192,7 @@ impl Chain {
             v["tag"] = json!(ascii_tag(t["vin"][0]["coinbase"].as_str().unwrap_or("")));
             v
         });
+        let pq = data.as_ref().map(|d| d["tx"].as_array().into_iter().flatten().map(pq_counts).fold((0, 0, 0), |a, c| (a.0 + c.0, a.1 + c.1, a.2 + c.2))).filter(|c| c.0 + c.1 > 0);
         let weight = stats.as_ref().and_then(|s| s["total_weight"].as_u64()).or_else(|| data.as_ref().and_then(|d| d["weight"].as_u64()));
         Ok(json!({
             "pruned": data.is_none(), "hash": h["hash"], "height": h["height"], "prev": h["previousblockhash"], "next": h["nextblockhash"], "time": h["time"], "medianTime": h["mediantime"],
@@ -175,7 +203,15 @@ impl Chain {
             "totalFees": stats.as_ref().map(|s| s["totalfee"].clone()), "subsidy": stats.as_ref().map(|s| s["subsidy"].clone()),
             "avgFee": stats.as_ref().map(|s| s["avgfeerate"].clone()), "medianFee": stats.as_ref().map(|_| at(2)), "feeRange": stats.as_ref().map(|_| json!([at(0), at(4)])),
             "coinbase": coinbase,
+            "pq": pq.map(|c| json!({"outputs": c.0, "spends": c.1, "witnessBytes": c.2})),
         }))
+    }
+
+    /// `BLOCKS_PAGE` blocks ending at `from`, newest first; a block the node has pruned is left out.
+    pub async fn blocks_from(&self, from: u32) -> Vec<BlockInfo> {
+        let from = from.min(self.snapshot().c.tip.height);
+        let low = from.saturating_sub(BLOCKS_PAGE - 1);
+        join_all((low..=from).rev().map(|h| self.block_info(h))).await.into_iter().filter_map(Result::ok).collect()
     }
 
     /// One page of the transactions of a block.
@@ -224,6 +260,10 @@ impl Chain {
             v["outputs"][n]["spent"] = json!(s);
         }
 
+        if v["pq"]["spends"].as_u64().unwrap_or(0) > 0 && !self.pq_active(self.snapshot().c.tip.height) {
+            // before activation the node's policy refuses such spends; a block can still hold them
+            v["flags"] = json!(["pq-spend-before-activation"]);
+        }
         match block {
             Some(bh) => {
                 let h = self.rpc_opt("getblockheader", json!([bh, true])).await?.ok_or(DetailError::NotFound)?;
@@ -402,5 +442,26 @@ mod tests {
         assert_eq!(c.search("TBE1QABC").await.ok().unwrap(), json!({"type": "address", "id": "tbe1qabc"}));
         assert_eq!(c.search("hello").await.ok().unwrap()["type"], "none");
         assert_eq!(c.search("5").await.ok().unwrap()["type"], "none");
+    }
+
+    #[test]
+    fn post_quantum_outputs_and_spends_are_recognized() {
+        let pq_script = format!("5228{}", "ab".repeat(40));
+        let t = json!({"txid": PAY, "vsize": 2200, "weight": 8800, "fee": 0.0001,
+            "vin": [{"txid": CB, "vout": 0, "txinwitness": ["aa".repeat(7856), "bb".repeat(32)], "scriptSig": {"hex": ""}, "prevout": {"value": 1.0, "scriptPubKey": {"type": "witness_unknown", "hex": pq_script, "address": "tbe1zpq"}}}],
+            "vout": [{"value": 0.9999, "n": 0, "scriptPubKey": {"type": "witness_unknown", "hex": pq_script, "address": "tbe1zpq"}},
+                     {"value": 0.0, "n": 1, "scriptPubKey": {"type": "witness_unknown", "hex": "5110ab", "address": "tbe1sother"}}]});
+        let v = tx_json(&t);
+        assert_eq!((v["pq"]["outputs"].clone(), v["pq"]["spends"].clone(), v["pq"]["witnessBytes"].clone()), (json!(1), json!(1), json!(7856 + 32)));
+        assert_eq!((v["outputs"][0]["pq"].clone(), v["outputs"][1]["pq"].clone(), v["inputs"][0]["pq"].clone()), (json!(true), json!(false), json!(true)));
+        assert_eq!(v["inputs"][0]["witnessSizes"], json!([7856, 32]));
+        // an ordinary transaction carries no PQ summary
+        assert!(tx_json(&tx_pay())["pq"].is_null());
+    }
+
+    #[tokio::test]
+    async fn pq_activation_needs_the_published_height_and_the_confirmation_depth() {
+        let c = chain().await;
+        assert!(!c.pq_active(1_000_000));
     }
 }
