@@ -48,6 +48,7 @@ fn scan_verdict(node: (i64, u64, u64), index: (i64, i64, Option<u32>), complete:
     }
 }
 
+#[derive(Debug)]
 pub enum DetailError {
     Bad(&'static str),
     NotFound,

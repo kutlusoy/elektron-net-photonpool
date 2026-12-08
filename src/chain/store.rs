@@ -23,6 +23,8 @@ pub struct BlockRows {
     pub low: f64,
     pub high: f64,
     pub tag: String,
+    /// Address of the largest coinbase output.
+    pub cb_addr: String,
     pub difficulty: f64,
     pub pq_out: u64,
     pub pq_spends: u64,
@@ -42,7 +44,9 @@ pub struct Store {
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS blocks(height INTEGER PRIMARY KEY, hash TEXT NOT NULL, time INTEGER NOT NULL, size INTEGER, weight INTEGER, ntx INTEGER, fees INTEGER, subsidy INTEGER,
-  median REAL, low REAL, high REAL, tag TEXT, difficulty REAL, pq_out INTEGER, pq_spends INTEGER, indexed INTEGER NOT NULL);
+  median REAL, low REAL, high REAL, tag TEXT, difficulty REAL, pq_out INTEGER, pq_spends INTEGER, indexed INTEGER NOT NULL, cb_addr TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS blocks_t ON blocks(time);
+CREATE TABLE IF NOT EXISTS mempool_stats(time INTEGER PRIMARY KEY, count INTEGER NOT NULL, vsize INTEGER NOT NULL, fees INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS txs(txid TEXT PRIMARY KEY, height INTEGER NOT NULL, pos INTEGER NOT NULL) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS txs_h ON txs(height);
 CREATE TABLE IF NOT EXISTS outs(txid TEXT NOT NULL, n INTEGER NOT NULL, addr TEXT NOT NULL, value INTEGER NOT NULL, height INTEGER NOT NULL, PRIMARY KEY(txid, n)) WITHOUT ROWID;
@@ -60,6 +64,10 @@ impl Store {
         let db = Connection::open(path)?;
         db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;")?;
         db.execute_batch(SCHEMA)?;
+        let has: i64 = db.query_row("SELECT COUNT(*) FROM pragma_table_info('blocks') WHERE name = 'cb_addr'", [], |r| r.get(0))?;
+        if has == 0 {
+            db.execute_batch("ALTER TABLE blocks ADD COLUMN cb_addr TEXT NOT NULL DEFAULT ''")?;
+        }
         Ok(Store { db: Mutex::new(db) })
     }
 
@@ -69,8 +77,8 @@ impl Store {
         let tx = db.transaction()?;
         delete_height(&tx, b.height)?;
         tx.execute(
-            "INSERT OR REPLACE INTO blocks VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)",
-            params![b.height, b.hash, b.time as i64, b.size as i64, b.weight as i64, b.n_tx as i64, b.fees, b.subsidy, b.median, b.low, b.high, b.tag, b.difficulty, b.pq_out as i64, b.pq_spends as i64],
+            "INSERT OR REPLACE INTO blocks(height, hash, time, size, weight, ntx, fees, subsidy, median, low, high, tag, difficulty, pq_out, pq_spends, indexed, cb_addr) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?)",
+            params![b.height, b.hash, b.time as i64, b.size as i64, b.weight as i64, b.n_tx as i64, b.fees, b.subsidy, b.median, b.low, b.high, b.tag, b.difficulty, b.pq_out as i64, b.pq_spends as i64, b.cb_addr],
         )?;
         {
             let mut q = tx.prepare_cached("INSERT OR REPLACE INTO txs VALUES(?,?,?)")?;
@@ -208,6 +216,70 @@ impl Store {
         Ok(rows)
     }
 
+    pub fn put_mempool(&self, time: i64, count: u64, vsize: u64, fees: i64, keep_from: i64) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        db.execute("INSERT OR REPLACE INTO mempool_stats VALUES(?,?,?,?)", params![time, count as i64, vsize as i64, fees])?;
+        db.execute("DELETE FROM mempool_stats WHERE time < ?", [keep_from])?;
+        Ok(())
+    }
+
+    /// Time of the oldest block in the history.
+    pub fn first_time(&self) -> Result<Option<i64>> {
+        Ok(self.db.lock().unwrap().query_row("SELECT MIN(time) FROM blocks", [], |r| r.get(0))?)
+    }
+
+    /// The blocks since `from` in buckets of `step` seconds: one value set per bucket, the client derives hash rate and the like from it.
+    pub fn graph(&self, from: i64, step: i64) -> Result<Vec<Value>> {
+        let db = self.db.lock().unwrap();
+        let mut q = db.prepare_cached(
+            "SELECT (time - ?1) / ?2, COUNT(*), AVG(difficulty), AVG(weight), AVG(fees), AVG(ntx), AVG(size), SUM(pq_out), SUM(pq_spends), MIN(time), MAX(time) FROM blocks WHERE time >= ?1 GROUP BY 1 ORDER BY 1",
+        )?;
+        let rows = q
+            .query_map(params![from, step], |r| {
+                let b: i64 = r.get(0)?;
+                let n: i64 = r.get(1)?;
+                let (difficulty, weight, fees, txs, size): (f64, f64, f64, f64, f64) = (r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?);
+                let (pq_out, pq_spends, first, last): (i64, i64, i64, i64) = (r.get(7)?, r.get(8)?, r.get(9)?, r.get(10)?);
+                Ok(json!({"t": from + b * step, "n": n, "difficulty": difficulty, "weight": weight, "fees": fees, "txs": txs, "size": size, "pqOutputs": pq_out, "pqSpends": pq_spends, "first": first, "last": last}))
+            })?
+            .collect::<std::result::Result<_, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn mempool_graph(&self, from: i64, step: i64) -> Result<Vec<Value>> {
+        let db = self.db.lock().unwrap();
+        let mut q = db.prepare_cached("SELECT (time - ?1) / ?2, AVG(count), AVG(vsize), AVG(fees), MAX(count) FROM mempool_stats WHERE time >= ?1 GROUP BY 1 ORDER BY 1")?;
+        let rows = q
+            .query_map(params![from, step], |r| {
+                let b: i64 = r.get(0)?;
+                let (count, vsize, fees, peak): (f64, f64, f64, i64) = (r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?);
+                Ok(json!({"t": from + b * step, "count": count, "vsize": vsize, "fees": fees, "peak": peak}))
+            })?
+            .collect::<std::result::Result<_, _>>()?;
+        Ok(rows)
+    }
+
+    /// Blocks since `from` per miner: the coinbase tag when there is one, else the coinbase address.
+    pub fn miners(&self, from: i64) -> Result<(Value, Vec<Value>)> {
+        let db = self.db.lock().unwrap();
+        let (n, first, last, difficulty, fees): (i64, Option<i64>, Option<i64>, Option<f64>, Option<i64>) =
+            db.query_row("SELECT COUNT(*), MIN(time), MAX(time), AVG(difficulty), SUM(fees) FROM blocks WHERE time >= ?", [from], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?;
+        let total = json!({"blocks": n, "first": first, "last": last, "difficulty": difficulty.unwrap_or(0.0), "fees": fees.unwrap_or(0)});
+        let mut q = db.prepare_cached(
+            "SELECT CASE WHEN tag != '' THEN tag ELSE cb_addr END AS k, CASE WHEN tag != '' THEN 'tag' WHEN cb_addr != '' THEN 'address' ELSE 'unknown' END, COUNT(*), SUM(fees), SUM(subsidy), MAX(height), MAX(cb_addr)
+             FROM blocks WHERE time >= ? GROUP BY k ORDER BY COUNT(*) DESC, MAX(height) DESC LIMIT 50",
+        )?;
+        let rows = q
+            .query_map([from], |r| {
+                let (key, kind): (String, String) = (r.get(0)?, r.get(1)?);
+                let (blocks, fees, subsidy, last_height): (i64, i64, i64, i64) = (r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?);
+                let addr: String = r.get(6)?;
+                Ok(json!({"key": key, "kind": kind, "blocks": blocks, "fees": fees, "subsidy": subsidy, "lastHeight": last_height, "address": addr}))
+            })?
+            .collect::<std::result::Result<_, _>>()?;
+        Ok((total, rows))
+    }
+
     pub fn size_bytes(&self) -> Result<i64> {
         Ok(self.db.lock().unwrap().query_row("SELECT page_count * page_size FROM pragma_page_count, pragma_page_size", [], |r| r.get(0))?)
     }
@@ -255,6 +327,37 @@ mod tests {
         assert_eq!(s.address_utxos("A", 10).unwrap().len(), 1);
         assert_eq!(s.tx_height("t3").unwrap(), Some(11));
         assert_eq!(s.range().unwrap(), Some((10, 11)));
+    }
+
+    #[test]
+    fn graphs_and_miners_group_the_history() {
+        let s = Store::open(":memory:").unwrap();
+        for (h, t, tag, addr, fees) in [(1u32, 1000i64, "poolA", "a1", 10i64), (2, 1060, "poolA", "a1", 20), (3, 1120, "", "b1", 30), (4, 5000, "poolA", "a2", 40)] {
+            let mut b = block(h, &format!("h{h}"));
+            b.time = t as u64;
+            b.tag = tag.into();
+            b.cb_addr = addr.into();
+            b.fees = fees;
+            b.n_tx = 2;
+            b.difficulty = 4.0;
+            b.pq_spends = if h == 3 { 6 } else { 0 };
+            s.put(&b).unwrap();
+        }
+        let g = s.graph(1000, 600).unwrap();
+        assert_eq!(g.len(), 2);
+        assert_eq!((g[0]["n"].as_i64(), g[0]["fees"].as_f64(), g[0]["pqSpends"].as_i64(), g[0]["t"].as_i64()), (Some(3), Some(20.0), Some(6), Some(1000)));
+        assert_eq!(g[1]["t"], 1000 + 6 * 600);
+        let (total, miners) = s.miners(1000).unwrap();
+        assert_eq!((total["blocks"].as_i64(), total["fees"].as_i64()), (Some(4), Some(100)));
+        // the tag wins over the address: poolA has 3 blocks, the untagged block is listed by its address
+        assert_eq!((miners[0]["key"].as_str(), miners[0]["blocks"].as_i64(), miners[0]["kind"].as_str()), (Some("poolA"), Some(3), Some("tag")));
+        assert_eq!((miners[1]["key"].as_str(), miners[1]["kind"].as_str()), (Some("b1"), Some("address")));
+        s.put_mempool(1000, 5, 700, 900, 0).unwrap();
+        s.put_mempool(1030, 7, 900, 1100, 0).unwrap();
+        let m = s.mempool_graph(1000, 600).unwrap();
+        assert_eq!((m.len(), m[0]["count"].as_f64(), m[0]["peak"].as_i64()), (1, Some(6.0), Some(7)));
+        s.put_mempool(5000, 1, 1, 1, 2000).unwrap();
+        assert_eq!(s.mempool_graph(0, 600).unwrap().len(), 1);
     }
 
     #[test]

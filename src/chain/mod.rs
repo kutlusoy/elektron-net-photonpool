@@ -6,6 +6,7 @@ pub mod detail;
 mod indexer;
 mod model;
 mod poll;
+mod stats;
 pub mod store;
 pub mod web;
 

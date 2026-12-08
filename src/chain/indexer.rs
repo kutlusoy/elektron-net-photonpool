@@ -63,6 +63,8 @@ pub fn parse_block(b: &Value, addresses: bool) -> Result<BlockRows> {
         let coinbase = pos == 0;
         if coinbase {
             r.tag = ascii_tag(t["vin"][0]["coinbase"].as_str().unwrap_or(""));
+            let best = t["vout"].as_array().into_iter().flatten().filter(|o| o["scriptPubKey"]["address"].is_string()).max_by_key(|o| lep(&o["value"]).unwrap_or(0));
+            r.cb_addr = best.and_then(|o| o["scriptPubKey"]["address"].as_str()).unwrap_or("").to_string();
         }
         if let Some(fee) = lep(&t["fee"]).filter(|_| !coinbase) {
             r.fees += fee;
@@ -125,6 +127,7 @@ impl Chain {
         if self.store.is_none() {
             return;
         }
+        tokio::spawn(self.clone().sample_run());
         let mut rx = self.subscribe();
         let delay = Duration::from_millis(60_000 / self.cfg.backfill_blocks_per_min.max(1) as u64);
         let mut failed = false;
@@ -154,6 +157,20 @@ impl Chain {
             if !again {
                 tokio::select! { _ = rx.changed() => {}, _ = tokio::time::sleep(Duration::from_secs(5)) => {} }
             }
+        }
+    }
+
+    /// One sample of the mempool per minute for the graphs, kept for 60 days.
+    async fn sample_run(self: Arc<Self>) {
+        loop {
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            let s = self.snapshot();
+            if !s.c.connected {
+                continue;
+            }
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+            let m = s.c.mempool.clone();
+            let _ = self.store_call(move |st| st.put_mempool(now, m.count, m.vsize, m.total_fees, now - 60 * 86_400)).await;
         }
     }
 
@@ -235,7 +252,7 @@ mod tests {
             ]});
         let r = parse_block(&b, true).unwrap();
         assert_eq!((r.height, r.n_tx, r.fees, r.subsidy), (10, 2, 2000, 500_000_000));
-        assert_eq!(r.tag, "Testing");
+        assert_eq!((r.tag.as_str(), r.cb_addr.as_str()), ("Testing", "M"));
         assert_eq!(r.txs, vec![("cb".to_string(), 0), ("t1".to_string(), 1)]);
         assert_eq!(r.outs.len(), 3);
         assert_eq!(r.ins, vec![("old".to_string(), 1, "t1".to_string(), "A".to_string(), 100_000_000)]);
