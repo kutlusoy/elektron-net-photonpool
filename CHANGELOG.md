@@ -26,6 +26,8 @@ Mempool explorer, history and address index (phase 2a and 2c)
 - Address page `/address/<address>` (balance, received, spent, history with the change per transaction, unspent outputs, indexing progress) and API `/explorer/v1/address/<address>`, `/txs` and `/utxos`; addresses link from every input and output, the search resolves them. A confirmed transaction in the index opens without a block hint, a pruned block shows its stored key figures. `[explorer] index_addresses` (default true) can turn the address rows off.
 - `stack/install.sh` writes `[explorer] db_path = "/data/explorer.db"` (the volume of the ledger), so the history survives updates.
 - Post-quantum: a spend is also recognized by the shape of its witness (7,856 B signature plus 32 B key) where the node gives no prevout; the transaction page says whether the script or the shape recognized it. Gold PQ badge, gold frame and count chip on blocks with PQ activity on the strip, gold outline for heavy transactions in the treemap. New API `/explorer/v1/pq/blocks`.
+- Address check: the address page can compare the index with the node's UTXO set (`scantxoutset`, `/explorer/v1/address/<address>/check`): match, older outputs outside the index, or a mismatch. Scans run one at a time, are cached for 60 s and only on request.
+- TRON look: light grid floor, light trail along the blocks strip, corner brackets in the theme colors, turning identity disc at the tip, scan line over projected blocks, wire edges in the treemap. Animation stops with `prefers-reduced-motion`.
 - Menu: the two main entries MEMPOOL and MINING POOL with a section row (DASHBOARD, BLOCKS, NEXT BLOCK, or POOL, ENGINE, MINER, OPS) below the title bar.
 
 Pool (`photond`)
