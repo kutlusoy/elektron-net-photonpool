@@ -119,5 +119,9 @@ Mempool explorer, pool names from the registry
 - Pool names show on the blocks strip, the block page (REGISTRY badge) and as first choice in the miner ranking, before the coinbase tag and the payout address. `/explorer/v1/blocks` and `block/<id>` carry `pool`, `mining` lists `kind` `pool`.
 - New `[explorer] pool_names` (default true); the registry url is `[registry] url`.
 
+Mempool explorer, block and transaction animations
+- A newly found block materializes on the strip with a glitch and a light flash and the tip column pulses; the animation resumes at the elapsed time when the strip re-renders. The pane of the projected block no longer keeps the old transactions after a block was mined.
+- The treemap of the projected block animates changes: new transactions fade in with a neon glow, kept ones glide to their new place, mined or replaced ones dissolve, a scan line crosses the block once, and the first drawing builds up cell by cell. Identical content or a resize only repaints. All of it stops with `prefers-reduced-motion`.
+
 Known limits
 - No real ASIC hardware test yet (first one: Bitaxe, see `doc-elektron/guideline-release-and-bitaxe-test.md`), Stratum V2 not implemented, no mainnet-scale benchmark, Docker images not yet built in CI.

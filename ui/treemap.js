@@ -35,31 +35,115 @@ window.Treemap = (() => {
     return rects;
   }
 
+  const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const LIFE = 1400, MOVE = 450, BORN = 900, GONE = 600;
+  const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
+
+  function cell(g, r, x, y, w, h, a, glow) {
+    const hue = Ex.hueOf(r.it.rate);
+    g.save();
+    g.globalAlpha = Math.max(0, Math.min(1, a));
+    if (glow > 0) { g.shadowColor = `hsl(${hue} 100% 70%)`; g.shadowBlur = 16 * glow; }
+    g.fillStyle = `hsl(${hue} 100% ${46 + 40 * glow}% / .85)`;
+    g.fillRect(x + .5, y + .5, Math.max(0, w - 1), Math.max(0, h - 1));
+    g.shadowBlur = 0;
+    if (w > 5 && h > 5) {
+      g.strokeStyle = `hsl(${hue} 100% ${74 + 20 * glow}% / .75)`;
+      g.lineWidth = 1;
+      g.strokeRect(x + 1, y + 1, w - 2, h - 2);
+    }
+    if (r.it.a >= HEAVY && w > 4 && h > 4) {
+      g.strokeStyle = '#ffc94d';
+      g.lineWidth = 1.5;
+      g.strokeRect(x + 1.5, y + 1.5, Math.max(0, w - 3), Math.max(0, h - 3));
+    }
+    g.restore();
+  }
+
+  // One frame at `now`: transactions that stayed glide to their new place, new ones materialize with a glow, gone ones dissolve,
+  // and a scan line crosses the block once.
+  function frame(canvas, st, now) {
+    const g = canvas.getContext('2d'), { W, H } = st;
+    g.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    for (const gh of st.ghosts) {
+      const p = (now - st.t0) / GONE;
+      if (p >= 1) continue;
+      const k = 1 - p, jx = Math.round(Math.sin(p * 40 + gh.x) * 3 * k);
+      cell(g, gh, gh.x + gh.w * (1 - k) / 2 + jx, gh.y + gh.h * (1 - k) / 2, gh.w * k, gh.h * k, k, 0);
+    }
+    for (const r of st.rects) {
+      const delay = r.delay || 0;
+      if (r.born) {
+        const p = (now - st.t0 - delay) / BORN;
+        if (p <= 0) continue;
+        const e = ease(p), s = .55 + .45 * e;
+        cell(g, r, r.x + r.w * (1 - s) / 2, r.y + r.h * (1 - s) / 2, r.w * s, r.h * s, e, Math.max(0, 1 - p));
+      } else if (r.from) {
+        const e = ease((now - st.t0) / MOVE);
+        cell(g, r, r.from.x + (r.x - r.from.x) * e, r.from.y + (r.y - r.from.y) * e, r.from.w + (r.w - r.from.w) * e, r.from.h + (r.h - r.from.h) * e, 1, 0);
+      } else cell(g, r, r.x, r.y, r.w, r.h, 1, 0);
+    }
+    const sp = (now - st.t0) / (st.scan || LIFE);
+    if (st.scan && sp < 1) {
+      const x = sp * (W + 40) - 20, c = getComputedStyle(canvas).getPropertyValue('--c1').trim() || '#00e5ff';
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      const grad = g.createLinearGradient(x - 28, 0, x, 0);
+      grad.addColorStop(0, 'transparent'); grad.addColorStop(1, c);
+      g.globalAlpha = .55 * (1 - sp);
+      g.fillStyle = grad;
+      g.fillRect(x - 28, 0, 28, H);
+      g.fillStyle = '#fff';
+      g.fillRect(x - 1, 0, 1.5, H);
+      g.restore();
+    }
+  }
+
   // cells: [txid, weight, fee]; returns the rectangles for hit testing
   function draw(canvas, cells) {
     const dpr = window.devicePixelRatio || 1, W = canvas.clientWidth, H = canvas.clientHeight;
-    canvas.width = Math.max(1, Math.round(W * dpr));
-    canvas.height = Math.max(1, Math.round(H * dpr));
-    const g = canvas.getContext('2d');
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, W, H);
     const items = cells.map((c) => ({ id: c[0], a: c[1], fee: c[2], rate: (c[2] * 4) / Math.max(1, c[1]) })).sort((a, b) => b.a - a.a);
     const rects = layout(items, W, H);
-    for (const r of rects) {
-      const hue = Ex.hueOf(r.it.rate);
-      g.fillStyle = `hsl(${hue} 100% 46% / .85)`;
-      g.fillRect(r.x + .5, r.y + .5, Math.max(0, r.w - 1), Math.max(0, r.h - 1));
-      if (r.w > 5 && r.h > 5) {
-        g.strokeStyle = `hsl(${hue} 100% 74% / .75)`;
-        g.lineWidth = 1;
-        g.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+    const old = canvas._tm;
+    const same = old && old.W === W && old.H === H && old.dpr === dpr;
+    const prev = same ? old.final : null;
+    const now = performance.now();
+    const st = { W, H, dpr, rects, ghosts: [], t0: now, scan: 0, final: new Map(rects.map((r) => [r.it.id, r])), raf: 0 };
+    let moving = false;
+    if (!reduced() && old) {
+      // a resize (new size) or a first drawing only repaints, a refresh with other content animates the difference
+      if (prev) {
+        for (const r of rects) {
+          const o = prev.get(r.it.id);
+          if (!o) r.born = true;
+          else if (Math.abs(o.x - r.x) + Math.abs(o.y - r.y) + Math.abs(o.w - r.w) + Math.abs(o.h - r.h) > 1) r.from = { x: o.x, y: o.y, w: o.w, h: o.h };
+        }
+        st.ghosts = [...prev.values()].filter((o) => !st.final.has(o.it.id)).slice(0, 400);
+        moving = st.ghosts.length > 0 || rects.some((r) => r.born || r.from);
+        st.scan = moving ? LIFE : 0;
       }
-      if (r.it.a >= HEAVY && r.w > 4 && r.h > 4) {
-        g.strokeStyle = '#ffc94d';
-        g.lineWidth = 1.5;
-        g.strokeRect(r.x + 1.5, r.y + 1.5, Math.max(0, r.w - 3), Math.max(0, r.h - 3));
-      }
+    } else if (!reduced() && !old) {
+      // first drawing: the cells materialize one after the other, biggest first
+      rects.forEach((r, i) => { r.born = true; r.delay = (i / Math.max(1, rects.length)) * 500; });
+      moving = true;
+      st.scan = LIFE;
     }
+    // identical content at the same size: nothing to repaint, a running animation goes on
+    if (same && !moving && !rects.some((r) => !prev.has(r.it.id))) return old.rects;
+    if (old && old.raf) cancelAnimationFrame(old.raf);
+    if (!same) {
+      canvas.width = Math.max(1, Math.round(W * dpr));
+      canvas.height = Math.max(1, Math.round(H * dpr));
+    }
+    canvas._tm = st;
+    if (!moving) { frame(canvas, st, now + LIFE * 2); return rects; }
+    const tick = (t) => {
+      frame(canvas, st, t);
+      if (t - st.t0 < LIFE + 600) st.raf = requestAnimationFrame(tick);
+      else { st.raf = 0; frame(canvas, st, st.t0 + LIFE * 3); }
+    };
+    st.raf = requestAnimationFrame(tick);
     return rects;
   }
 

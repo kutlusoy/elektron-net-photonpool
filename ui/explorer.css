@@ -268,3 +268,24 @@ a.addr:hover, a.addr:focus-visible { text-decoration: underline dotted; }
 .poolname { color: var(--c1); text-shadow: 0 0 8px color-mix(in srgb, var(--c1) 45%, transparent); font-weight: 600; }
 .tile dd.poolname { overflow: hidden; text-overflow: ellipsis; max-width: 11ch; }
 .regtag { font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .1em; color: #021014; background: var(--c1); padding: 0 6px; vertical-align: middle; box-shadow: 0 0 8px color-mix(in srgb, var(--c1) 50%, transparent); }
+
+/* a block was found: the new tile materializes with a glitch and a flash, the tip column pulses */
+.tile.arrive { animation: arrive 1.3s var(--d, 0s) cubic-bezier(.2, .9, .2, 1) both; }
+.tile.arrive::before { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; background: linear-gradient(100deg, transparent 15%, #fff 50%, transparent 85%) -150% 0 / 60% 100% no-repeat; mix-blend-mode: screen; animation: flash 1.1s var(--d, 0s) ease-out both; }
+@keyframes arrive {
+  0% { opacity: 0; transform: translateX(-70px) skewX(-14deg) scale(.92); filter: brightness(3) saturate(2.5); }
+  30% { opacity: 1; transform: translateX(8px) skewX(4deg); filter: brightness(2.2) saturate(2); }
+  42% { transform: translateX(-4px) skewX(-2deg); filter: hue-rotate(50deg) brightness(1.7); }
+  54% { transform: translateX(3px); filter: hue-rotate(-40deg) brightness(1.5); }
+  70% { transform: none; filter: brightness(1.3); }
+  100% { opacity: 1; transform: none; filter: none; }
+}
+@keyframes flash { to { background-position: 260% 0; } }
+.tipcol.hit { animation: hit 1.2s var(--d, 0s) ease-out both; }
+.tipcol.hit b { animation: glitch .5s var(--d, 0s) steps(2, jump-none) 3 both; }
+@keyframes hit {
+  0% { box-shadow: 0 0 0 0 var(--c1), inset 0 0 40px var(--c1); background-color: color-mix(in srgb, var(--c1) 45%, transparent); }
+  100% { box-shadow: 0 0 22px var(--glow), inset 0 0 0 transparent; background-color: transparent; }
+}
+@keyframes glitch { 0% { transform: translateX(-3px); text-shadow: 2px 0 var(--c2), -2px 0 var(--c1); } 50% { transform: translateX(3px); text-shadow: -2px 0 var(--c2), 2px 0 var(--c1); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .tile.arrive, .tile.arrive::before, .tipcol.hit, .tipcol.hit b { animation: none; } }

@@ -53,6 +53,8 @@ function apply(d) {
   if (d.fees) view.fees = d.fees;
   if (d.projected) view.proj = d.projected;
   if (d.blocks) view.blocks = d.blocks;
+  if (d.info && view.lastTip != null && d.info.tip.height > view.lastTip) view.found = { h: d.info.tip.height, at: Date.now() };
+  if (d.info) view.lastTip = d.info.tip.height;
   if (d.difficulty) view.diff = d.difficulty;
   view.error = '';
   render();
@@ -67,8 +69,8 @@ const fillPct = (x) => Math.max(0, Math.min(100, x * 100));
 // neon hue by fee rate: cheap is cyan, expensive runs through violet and magenta to red
 const hueOf = (r) => Math.round(190 + Math.min(1, Math.log2(r + 1) / 9) * 170);
 // the CSP forbids style attributes, custom properties are set through the CSSOM
-const paint = (root) => root.querySelectorAll('[data-h],[data-f],[data-w],[data-p],[data-g]').forEach((el) => {
-  for (const k of ['h', 'f', 'w', 'p', 'g']) if (el.dataset[k] !== undefined) el.style.setProperty('--' + k, el.dataset[k]);
+const paint = (root) => root.querySelectorAll('[data-h],[data-f],[data-w],[data-p],[data-g],[data-d]').forEach((el) => {
+  for (const k of ['h', 'f', 'w', 'p', 'g', 'd']) if (el.dataset[k] !== undefined) el.style.setProperty('--' + k, el.dataset[k]);
 });
 const kv = (k, v, cls) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v ${cls || ''}">${v}</span></div>`;
 const meter = (frac, cells) => {
@@ -101,15 +103,20 @@ function pqOf(b) {
   return m ? { outputs: m[0], spends: m[1] } : null;
 }
 
+// a block found a moment ago: the animation restarts with every re-render, so it is entered at the time already elapsed
+const FOUND_MS = 1800;
+const foundDelay = () => (view.found && Date.now() - view.found.at < FOUND_MS ? (-(Date.now() - view.found.at) / 1000).toFixed(2) + 's' : null);
+
 function tile(kind, b, i) {
   const pq = kind === 'conf' ? pqOf(b) : null;
+  const fresh = kind === 'conf' && view.found && b.height === view.found.h ? foundDelay() : null;
   const h = hueOf(b.medianFee || 0), f = fillPct(b.fill);
   const head = kind === 'proj' ? (i === 0 ? T('NEXT') : '+' + i) : '#' + num(b.height);
   const when = kind === 'proj' ? '~' + dur((i + 1) * 60) : ago(b.time) + ' ' + T('ago');
   const range = b.feeRange ? `${rate(b.feeRange[0])} - ${rate(b.feeRange[1])}` : '-';
   const tag = kind === 'conf' ? 'a' : kind === 'proj' ? 'button' : 'article';
   const attrs = kind === 'conf' ? ` href="/block/${esc(b.hash)}"` : kind === 'proj' ? ` type="button" data-sel="${i}"` : '';
-  return `<${tag} class="tile ${kind}${pq ? ' pq' : ''}${kind === 'proj' && i === view.sel ? ' sel' : ''}"${attrs} data-h="${h}" data-f="${f}%" aria-label="${esc(kind === 'proj' ? T('projected block') + ' ' + (i + 1) : T('block') + ' ' + b.height)}">
+  return `<${tag} class="tile ${kind}${pq ? ' pq' : ''}${fresh ? ' arrive' : ''}${kind === 'proj' && i === view.sel ? ' sel' : ''}"${attrs} data-h="${h}" data-f="${f}%"${fresh ? ` data-d="${fresh}"` : ''} aria-label="${esc(kind === 'proj' ? T('projected block') + ' ' + (i + 1) : T('block') + ' ' + b.height)}">
     <header><b>${esc(head)}</b>${pq ? `<i class="pqchip" title="${esc(T('post-quantum payments in this block'))}">PQ ${num(pq.spends || pq.outputs)}</i>` : ''}<span>${esc(when)}</span></header>
     <div class="tank" aria-hidden="true"><i></i><em>${f.toFixed(f < 10 ? 1 : 0)}%</em></div>
     <div class="med">~${rate(b.medianFee || 0)}<small> l/vB</small></div>
@@ -123,7 +130,8 @@ function renderStrip() {
   const proj = p.blocks.map((b, n) => tile('proj', b, n)).reverse().join('');
   const rest = p.rest.nTx ? `<article class="tile rest"><header><b>${esc(T('BACKLOG'))}</b></header><div class="med">${num(p.rest.nTx)}<small> tx</small></div><dl><dt>${esc(T('weight'))}</dt><dd>${(p.rest.weight / 1e6).toFixed(2)}M</dd><dt>${esc(T('fees'))}</dt><dd>${coins(p.rest.totalFees)}</dd></dl></article>` : '';
   const age = Date.now() / 1000 - i.tip.time;
-  const tipcol = `<div class="tipcol" aria-label="${esc(T('chain tip'))}"><span class="tl">${esc(T('TIP'))}</span><b>${num(i.tip.height)}</b><div class="ring" data-p="${(Math.min(1, age / 60) * 100).toFixed(1)}%"><i>${hms(age).slice(3)}</i></div><span class="tl">${esc(T('since last block'))}</span><a class="tl" href="/blocks">${esc(T('ALL BLOCKS'))} &gt;</a></div>`;
+  const hit = foundDelay();
+  const tipcol = `<div class="tipcol${hit ? ' hit' : ''}"${hit ? ` data-d="${hit}"` : ''} aria-label="${esc(T('chain tip'))}"><span class="tl">${esc(T('TIP'))}</span><b>${num(i.tip.height)}</b><div class="ring" data-p="${(Math.min(1, age / 60) * 100).toFixed(1)}%"><i>${hms(age).slice(3)}</i></div><span class="tl">${esc(T('since last block'))}</span><a class="tl" href="/blocks">${esc(T('ALL BLOCKS'))} &gt;</a></div>`;
   const conf = view.blocks.map((b) => tile('conf', b)).join('');
   const el = $('#strip');
   const keep = el.scrollLeft;
@@ -154,7 +162,11 @@ function renderMempool() {
 
 function renderBlockPane() {
   const p = view.proj;
-  if (!p || !p.blocks.length) { $('#p-bsub').textContent = T('no projected block'); return; }
+  if (!p || !p.blocks.length) {
+    $('#p-bsub').textContent = T('no projected block');
+    if (view.cells) { view.cells = null; view.cellsKey = ''; const c = $('#tm'); if (c) view.rects = Treemap.draw(c, []); }
+    return;
+  }
   view.sel = Math.max(0, Math.min(p.blocks.length - 1, view.sel));
   const b = p.blocks[view.sel];
   $('#p-btitle').textContent = T('PROJECTED') + ' ' + (view.sel === 0 ? T('NEXT') : '+' + view.sel);
