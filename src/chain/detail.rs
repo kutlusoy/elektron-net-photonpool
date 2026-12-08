@@ -1,0 +1,406 @@
+//! Block, transaction and search lookups. Every call goes to the node, only the last few parsed blocks are kept.
+
+use super::Chain;
+use anyhow::Error;
+use futures_util::future::join_all;
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+const LEPTONS: f64 = 1e8;
+/// Transactions per page of a block.
+pub const TX_PAGE: usize = 25;
+const CACHE_BLOCKS: usize = 3;
+/// A transaction without a block hint is looked for in this many of the newest blocks (the node has no transaction index).
+const SCAN_BLOCKS: usize = 10;
+/// Outputs whose spent state is looked up for one transaction.
+const SPENT_LOOKUPS: usize = 25;
+
+pub enum DetailError {
+    Bad(&'static str),
+    NotFound,
+    Pruned,
+    Node(Error),
+}
+
+impl From<Error> for DetailError {
+    fn from(e: Error) -> Self {
+        let m = e.to_string();
+        if m.contains("pruned") {
+            DetailError::Pruned
+        } else if m.contains("\"code\":-5") || m.contains("\"code\":-8") {
+            DetailError::NotFound
+        } else {
+            DetailError::Node(e)
+        }
+    }
+}
+
+type Res<T> = Result<T, DetailError>;
+
+pub fn is_hash(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn lep(v: &Value) -> Option<i64> {
+    v.as_f64().map(|x| (x * LEPTONS).round() as i64)
+}
+
+/// Printable text inside a coinbase script (pool tags), runs of at least four characters.
+fn ascii_tag(hex: &str) -> String {
+    let bytes: Vec<u8> = (0..hex.len() / 2).filter_map(|i| u8::from_str_radix(hex.get(i * 2..i * 2 + 2)?, 16).ok()).collect();
+    let mut out: Vec<String> = Vec::new();
+    let mut run = String::new();
+    for b in bytes {
+        if (0x20..0x7f).contains(&b) {
+            run.push(b as char);
+        } else {
+            if run.len() >= 4 {
+                out.push(std::mem::take(&mut run));
+            }
+            run.clear();
+        }
+    }
+    if run.len() >= 4 {
+        out.push(run);
+    }
+    out.join(" ")
+}
+
+/// A transaction as the node reports it (verbosity 2 or 3), with amounts in leptons.
+fn tx_json(t: &Value) -> Value {
+    let vsize = t["vsize"].as_u64().unwrap_or(0);
+    let mut all_known = true;
+    let mut total_in = 0i64;
+    let inputs: Vec<Value> = t["vin"].as_array().map(|a| a.iter().map(|i| {
+        if i.get("coinbase").is_some() {
+            return json!({"coinbase": true, "script": i["coinbase"], "sequence": i["sequence"]});
+        }
+        let sp = &i["prevout"]["scriptPubKey"];
+        let value = lep(&i["prevout"]["value"]);
+        match value {
+            Some(v) => total_in += v,
+            None => all_known = false,
+        }
+        json!({"txid": i["txid"], "vout": i["vout"], "value": value, "address": sp["address"], "type": sp["type"], "sequence": i["sequence"],
+               "witness": i["txinwitness"].as_array().map_or(0, |w| w.len()), "script": i["scriptSig"]["hex"]})
+    }).collect()).unwrap_or_default();
+    let is_coinbase = t["vin"].get(0).map_or(false, |i| i.get("coinbase").is_some());
+    let outputs: Vec<Value> = t["vout"].as_array().map(|a| a.iter().map(|o| {
+        let sp = &o["scriptPubKey"];
+        json!({"n": o["n"], "value": lep(&o["value"]), "address": sp["address"], "type": sp["type"], "script": sp["hex"]})
+    }).collect()).unwrap_or_default();
+    let total_out: i64 = outputs.iter().filter_map(|o| o["value"].as_i64()).sum();
+    let fee = if is_coinbase { None } else { lep(&t["fee"]).or(if all_known { Some(total_in - total_out) } else { None }) };
+    json!({
+        "txid": t["txid"], "wtxid": t["hash"], "version": t["version"], "locktime": t["locktime"], "size": t["size"], "vsize": vsize, "weight": t["weight"],
+        "coinbase": is_coinbase, "fee": fee, "feeRate": fee.filter(|_| vsize > 0).map(|f| f as f64 / vsize as f64),
+        "totalOut": total_out, "inputs": inputs, "outputs": outputs,
+    })
+}
+
+impl Chain {
+    /// A node call whose "not found" answer is a value, every other error stays an error.
+    async fn rpc_opt(&self, method: &str, params: Value) -> Res<Option<Value>> {
+        match self.rpc(method, params).await {
+            Ok(v) => Ok(Some(v)),
+            Err(e) => match DetailError::from(e) {
+                DetailError::NotFound => Ok(None),
+                other => Err(other),
+            },
+        }
+    }
+
+    /// A block hash from a height or a hash.
+    async fn resolve(&self, id: &str) -> Res<String> {
+        if is_hash(id) {
+            return Ok(id.to_ascii_lowercase());
+        }
+        if !id.is_empty() && id.len() <= 9 && id.bytes().all(|b| b.is_ascii_digit()) {
+            let height: u32 = id.parse().map_err(|_| DetailError::NotFound)?;
+            let v = self.rpc_opt("getblockhash", json!([height])).await?.ok_or(DetailError::NotFound)?;
+            return v.as_str().map(String::from).ok_or(DetailError::NotFound);
+        }
+        Err(DetailError::Bad("a block is addressed by its height or its 64 character hash"))
+    }
+
+    /// The parsed block with prevouts, from the cache or the node.
+    async fn block_data(&self, hash: &str) -> Res<Arc<Value>> {
+        if let Some(v) = self.cache.lock().unwrap().iter().find(|(h, _)| h == hash).map(|(_, v)| v.clone()) {
+            return Ok(v);
+        }
+        let v = match self.rpc_opt("getblock", json!([hash, 3])).await {
+            Err(DetailError::Node(_)) => self.rpc_opt("getblock", json!([hash, 2])).await?,
+            r => r?,
+        };
+        let v = Arc::new(v.ok_or(DetailError::NotFound)?);
+        let mut c = self.cache.lock().unwrap();
+        c.retain(|(h, _)| h != hash);
+        c.push((hash.to_string(), v.clone()));
+        while c.len() > CACHE_BLOCKS {
+            c.remove(0);
+        }
+        Ok(v)
+    }
+
+    /// Header, statistics and coinbase of a block. A block the node has pruned still shows its header.
+    pub async fn block(&self, id: &str) -> Res<Value> {
+        let hash = self.resolve(id).await?;
+        let h = self.rpc_opt("getblockheader", json!([hash, true])).await?.ok_or(DetailError::NotFound)?;
+        let data = match self.block_data(&hash).await {
+            Ok(d) => Some(d),
+            Err(DetailError::Pruned) | Err(DetailError::NotFound) => None,
+            Err(e) => return Err(e),
+        };
+        let stats = match data {
+            Some(_) => {
+                let fields = json!(["totalfee", "subsidy", "avgfeerate", "feerate_percentiles", "total_size", "total_weight", "txs"]);
+                self.rpc("getblockstats", json!([hash, fields])).await.ok()
+            }
+            None => None,
+        };
+        let p = stats.as_ref().and_then(|s| s["feerate_percentiles"].as_array().cloned()).unwrap_or_default();
+        let at = |i: usize| p.get(i).and_then(Value::as_f64).unwrap_or(0.0);
+        let coinbase = data.as_ref().and_then(|d| d["tx"].get(0)).map(|t| {
+            let mut v = tx_json(t);
+            v["tag"] = json!(ascii_tag(t["vin"][0]["coinbase"].as_str().unwrap_or("")));
+            v
+        });
+        let weight = stats.as_ref().and_then(|s| s["total_weight"].as_u64()).or_else(|| data.as_ref().and_then(|d| d["weight"].as_u64()));
+        Ok(json!({
+            "pruned": data.is_none(), "hash": h["hash"], "height": h["height"], "prev": h["previousblockhash"], "next": h["nextblockhash"], "time": h["time"], "medianTime": h["mediantime"],
+            "version": h["version"], "versionHex": h["versionHex"], "bits": h["bits"], "nonce": h["nonce"], "difficulty": h["difficulty"], "merkleRoot": h["merkleroot"],
+            "confirmations": h["confirmations"], "nTx": h["nTx"],
+            "size": stats.as_ref().and_then(|s| s["total_size"].as_u64()), "strippedSize": data.as_ref().map(|d| d["strippedsize"].clone()),
+            "weight": weight, "fill": weight.map(|w| w as f64 / (super::model::BLOCK_WEIGHT + 8_000) as f64),
+            "totalFees": stats.as_ref().map(|s| s["totalfee"].clone()), "subsidy": stats.as_ref().map(|s| s["subsidy"].clone()),
+            "avgFee": stats.as_ref().map(|s| s["avgfeerate"].clone()), "medianFee": stats.as_ref().map(|_| at(2)), "feeRange": stats.as_ref().map(|_| json!([at(0), at(4)])),
+            "coinbase": coinbase,
+        }))
+    }
+
+    /// One page of the transactions of a block.
+    pub async fn block_txs(&self, id: &str, start: usize) -> Res<Value> {
+        let hash = self.resolve(id).await?;
+        let d = self.block_data(&hash).await?;
+        let txs = d["tx"].as_array().ok_or(DetailError::NotFound)?;
+        let page: Vec<Value> = txs.iter().skip(start).take(TX_PAGE).map(tx_json).collect();
+        Ok(json!({"hash": hash, "total": txs.len(), "start": start, "page": TX_PAGE, "txs": page}))
+    }
+
+    /// A transaction from the mempool, from the node's own index, from the block named by `hint`, or from the newest blocks.
+    pub async fn tx(&self, txid: &str, hint: Option<&str>) -> Res<Value> {
+        if !is_hash(txid) {
+            return Err(DetailError::Bad("a transaction is addressed by its 64 character id"));
+        }
+        let txid = txid.to_ascii_lowercase();
+        let mut raw = self.rpc_opt("getrawtransaction", json!([txid, 2])).await?;
+        let mut block = raw.as_ref().and_then(|r| r["blockhash"].as_str()).map(String::from);
+        if raw.is_none() {
+            let tries: Vec<String> = match hint.filter(|h| is_hash(h)) {
+                Some(h) => vec![h.to_ascii_lowercase()],
+                None => self.snapshot().c.recent.iter().rev().take(SCAN_BLOCKS).map(|b| b.hash.clone()).collect(),
+            };
+            for h in tries {
+                if let Some(r) = self.rpc_opt("getrawtransaction", json!([txid, 2, h])).await? {
+                    block = Some(h);
+                    raw = Some(r);
+                    break;
+                }
+            }
+        }
+        let raw = raw.ok_or(DetailError::NotFound)?;
+        let mut v = tx_json(&raw);
+        v["hex"] = raw["hex"].clone();
+
+        let lookups = v["outputs"].as_array().map_or(0, |o| o.len()).min(SPENT_LOOKUPS);
+        let (raw_ref, id_ref) = (&raw, &txid);
+        let spent = join_all((0..lookups).map(|n| async move {
+            if raw_ref["vout"][n]["scriptPubKey"]["type"] == "nulldata" {
+                return None;
+            }
+            self.rpc("gettxout", json!([id_ref, n, true])).await.ok().map(|r| r.is_null())
+        })).await;
+        for (n, s) in spent.into_iter().enumerate() {
+            v["outputs"][n]["spent"] = json!(s);
+        }
+
+        match block {
+            Some(bh) => {
+                let h = self.rpc_opt("getblockheader", json!([bh, true])).await?.ok_or(DetailError::NotFound)?;
+                v["status"] = json!({"confirmed": true, "height": h["height"], "hash": h["hash"], "time": h["time"], "confirmations": h["confirmations"]});
+            }
+            None => {
+                v["status"] = json!({"confirmed": false});
+                if let Some(e) = self.rpc("getmempoolentry", json!([txid])).await.ok() {
+                    if v["fee"].is_null() {
+                        v["fee"] = json!(lep(&e["fees"]["base"]));
+                    }
+                    v["mempool"] = json!({
+                        "firstSeen": e["time"], "height": e["height"], "replaceable": e["bip125-replaceable"], "depends": e["depends"], "spentBy": e["spentby"],
+                        "ancestors": {"count": e["ancestorcount"], "size": e["ancestorsize"], "fees": lep(&e["fees"]["ancestor"])},
+                        "descendants": {"count": e["descendantcount"], "size": e["descendantsize"], "fees": lep(&e["fees"]["descendant"])},
+                    });
+                }
+            }
+        }
+        Ok(v)
+    }
+
+    /// What a search term is: a block (height or hash), a transaction, an address, or nothing the explorer knows.
+    pub async fn search(&self, q: &str) -> Res<Value> {
+        let q = q.trim();
+        if q.is_empty() || q.len() > 100 {
+            return Ok(json!({"type": "none"}));
+        }
+        if q.len() <= 9 && q.bytes().all(|b| b.is_ascii_digit()) {
+            let height: u32 = q.parse().map_err(|_| DetailError::Bad("bad height"))?;
+            return Ok(if height <= self.snapshot().c.tip.height { json!({"type": "block", "id": height.to_string()}) } else { json!({"type": "none", "reason": "above the tip"}) });
+        }
+        if is_hash(q) {
+            let id = q.to_ascii_lowercase();
+            if self.rpc_opt("getblockheader", json!([id])).await?.is_some() {
+                return Ok(json!({"type": "block", "id": id}));
+            }
+            return Ok(match self.tx(&id, None).await {
+                Ok(t) => json!({"type": "tx", "id": id, "block": t["status"]["hash"]}),
+                Err(DetailError::NotFound) => json!({"type": "none"}),
+                Err(e) => return Err(e),
+            });
+        }
+        let lower = q.to_ascii_lowercase();
+        if ["be1", "tbe1", "rbe1"].iter().any(|p| lower.starts_with(p)) && q.bytes().all(|b| b.is_ascii_alphanumeric()) {
+            return Ok(json!({"type": "address", "id": lower}));
+        }
+        Ok(json!({"type": "none"}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+    use crate::rpc::NodeRpc;
+    use axum::routing::post;
+    use axum::Json;
+
+    const BLOCK: &str = "bb00000000000000000000000000000000000000000000000000000000000007";
+    const CB: &str = "cc00000000000000000000000000000000000000000000000000000000000001";
+    const PAY: &str = "dd00000000000000000000000000000000000000000000000000000000000002";
+    const MEM: &str = "ee00000000000000000000000000000000000000000000000000000000000003";
+
+    fn not_found() -> Value {
+        json!({"code": -5, "message": "No such mempool or blockchain transaction"})
+    }
+
+    fn tx_pay() -> Value {
+        json!({"txid": PAY, "hash": PAY, "version": 2, "locktime": 0, "size": 200, "vsize": 150, "weight": 600, "fee": 0.00001500, "hex": "0200",
+               "vin": [{"txid": CB, "vout": 0, "sequence": 4294967293u64, "txinwitness": ["aa", "bb"], "scriptSig": {"hex": ""}, "prevout": {"value": 1.0, "scriptPubKey": {"address": "tbe1qsender", "type": "witness_v0_keyhash"}}}],
+               "vout": [{"value": 0.7, "n": 0, "scriptPubKey": {"address": "tbe1qone", "type": "witness_v0_keyhash", "hex": "0014aa"}},
+                        {"value": 0.29998500, "n": 1, "scriptPubKey": {"address": "tbe1qtwo", "type": "witness_v0_keyhash", "hex": "0014bb"}},
+                        {"value": 0.0, "n": 2, "scriptPubKey": {"type": "nulldata", "hex": "6a00"}}]})
+    }
+
+    fn answer(method: &str, params: &Value) -> Result<Value, Value> {
+        let blockhash = |i: usize| params[i].as_str() == Some(BLOCK);
+        match method {
+            "getblockhash" if params[0] == 7 => Ok(json!(BLOCK)),
+            "getblockhash" => Err(json!({"code": -8, "message": "Block height out of range"})),
+            "getblockheader" if blockhash(0) => Ok(json!({"hash": BLOCK, "height": 7, "previousblockhash": "00", "time": 1_700_000_000u64, "mediantime": 1_699_999_000u64, "version": 536870912, "versionHex": "20000000",
+                "bits": "1d7fffff", "nonce": 5, "difficulty": 1.0, "merkleroot": "ab", "confirmations": 3, "nTx": 2})),
+            "getblockheader" => Err(not_found()),
+            "getblock" if blockhash(0) => Ok(json!({"hash": BLOCK, "strippedsize": 400, "weight": 1600, "tx": [
+                {"txid": CB, "hash": CB, "version": 2, "locktime": 0, "size": 100, "vsize": 90, "weight": 360,
+                 "vin": [{"coinbase": "03070000546869732069732061207461672100", "sequence": 4294967295u64}],
+                 "vout": [{"value": 5.0, "n": 0, "scriptPubKey": {"address": "tbe1qminer", "type": "witness_v0_keyhash", "hex": "0014cc"}}]},
+                tx_pay()]})),
+            "getblock" => Err(json!({"code": -1, "message": "Block not available (pruned data)"})),
+            "getblockstats" => Ok(json!({"totalfee": 1500, "subsidy": 500_000_000, "avgfeerate": 10, "feerate_percentiles": [1.0, 5.0, 10.0, 12.0, 15.0], "total_size": 300, "total_weight": 1200, "txs": 2})),
+            "getrawtransaction" if params[0] == MEM && params.get(2).is_none() => Ok({let mut t = tx_pay(); t["txid"] = json!(MEM); t}),
+            "getrawtransaction" if params[0] == PAY && blockhash(2) => Ok({let mut t = tx_pay(); t["blockhash"] = json!(BLOCK); t}),
+            "getrawtransaction" => Err(not_found()),
+            "gettxout" => Ok(if params[1] == 0 { Value::Null } else { json!({"value": 0.3}) }),
+            "getmempoolentry" if params[0] == MEM => Ok(json!({"time": 1_700_000_100u64, "height": 6, "bip125-replaceable": true, "depends": [CB], "spentby": [],
+                "ancestorcount": 2, "ancestorsize": 300, "descendantcount": 1, "descendantsize": 150, "fees": {"base": 0.000015, "ancestor": 0.00003, "descendant": 0.000015}})),
+            _ => Err(not_found()),
+        }
+    }
+
+    async fn chain() -> Arc<Chain> {
+        let app = axum::Router::new().route("/", post(|Json(req): Json<Value>| async move {
+            let r = answer(req["method"].as_str().unwrap(), &req["params"]);
+            Json(match r { Ok(v) => json!({"result": v, "error": null, "id": req["id"]}), Err(e) => json!({"result": null, "error": e, "id": req["id"]}) })
+        }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let cfg: Config = toml::from_str(&format!("[service]\nmode = \"mempool\"\n[node]\nrpc_url = \"{url}\"\nauth = \"u:p\"\n[pool]\nnetwork = \"regtest\"\n")).unwrap();
+        Chain::new(&cfg, NodeRpc::new(&url, "u:p").unwrap())
+    }
+
+    #[test]
+    fn coinbase_text_keeps_printable_runs() {
+        assert_eq!(ascii_tag("03070000546869732069732061207461672100"), "This is a tag!");
+        assert_eq!(ascii_tag("0102ff"), "");
+    }
+
+    #[test]
+    fn amounts_are_leptons_and_the_fee_comes_from_the_node_or_the_prevouts() {
+        let v = tx_json(&tx_pay());
+        assert_eq!((v["fee"].as_i64(), v["totalOut"].as_i64(), v["feeRate"].as_f64()), (Some(1500), Some(99_998_500), Some(10.0)));
+        let mut no_fee = tx_pay();
+        no_fee.as_object_mut().unwrap().remove("fee");
+        assert_eq!(tx_json(&no_fee)["fee"].as_i64(), Some(1500));
+        assert_eq!(v["inputs"][0]["witness"], 2);
+    }
+
+    #[tokio::test]
+    async fn a_block_by_height_or_hash_with_its_coinbase() {
+        let c = chain().await;
+        for id in ["7", BLOCK] {
+            let b = c.block(id).await.ok().unwrap();
+            assert_eq!((b["height"].clone(), b["pruned"].clone(), b["totalFees"].clone(), b["medianFee"].clone()), (json!(7), json!(false), json!(1500), json!(10.0)));
+            assert_eq!(b["coinbase"]["tag"], "This is a tag!");
+            assert_eq!(b["coinbase"]["outputs"][0]["address"], "tbe1qminer");
+        }
+        assert!(matches!(c.block("8").await, Err(DetailError::NotFound)));
+        assert!(matches!(c.block("tip").await, Err(DetailError::Bad(_))));
+    }
+
+    #[tokio::test]
+    async fn block_transactions_come_in_pages_from_one_cached_block() {
+        let c = chain().await;
+        let p = c.block_txs("7", 0).await.ok().unwrap();
+        assert_eq!((p["total"].clone(), p["txs"].as_array().unwrap().len()), (json!(2), 2));
+        assert_eq!(p["txs"][1]["txid"], PAY);
+        assert_eq!(c.block_txs("7", 1).await.ok().unwrap()["txs"].as_array().unwrap().len(), 1);
+        assert_eq!(c.cache.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_mempool_transaction_with_its_relations_and_spent_flags() {
+        let c = chain().await;
+        let t = c.tx(MEM, None).await.ok().unwrap();
+        assert_eq!(t["status"]["confirmed"], false);
+        assert_eq!((t["mempool"]["ancestors"]["count"].clone(), t["mempool"]["replaceable"].clone()), (json!(2), json!(true)));
+        assert_eq!((t["outputs"][0]["spent"].clone(), t["outputs"][1]["spent"].clone(), t["outputs"][2]["spent"].clone()), (json!(true), json!(false), Value::Null));
+    }
+
+    #[tokio::test]
+    async fn a_confirmed_transaction_is_found_by_hint_and_by_scanning() {
+        let c = chain().await;
+        let t = c.tx(PAY, Some(BLOCK)).await.ok().unwrap();
+        assert_eq!((t["status"]["confirmed"].clone(), t["status"]["height"].clone(), t["status"]["confirmations"].clone()), (json!(true), json!(7), json!(3)));
+        assert!(matches!(c.tx(PAY, None).await, Err(DetailError::NotFound)));
+        assert!(matches!(c.tx("zz", None).await, Err(DetailError::Bad(_))));
+    }
+
+    #[tokio::test]
+    async fn search_tells_blocks_transactions_and_addresses_apart() {
+        let c = chain().await;
+        assert_eq!(c.search(BLOCK).await.ok().unwrap(), json!({"type": "block", "id": BLOCK}));
+        assert_eq!(c.search(MEM).await.ok().unwrap()["type"], "tx");
+        assert_eq!(c.search("TBE1QABC").await.ok().unwrap(), json!({"type": "address", "id": "tbe1qabc"}));
+        assert_eq!(c.search("hello").await.ok().unwrap()["type"], "none");
+        assert_eq!(c.search("5").await.ok().unwrap()["type"], "none");
+    }
+}

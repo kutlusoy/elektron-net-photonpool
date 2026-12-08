@@ -1,10 +1,11 @@
 //! Read-only HTTP side of the explorer: the `/explorer/v1/` API and, for the service mode "mempool", the public listener with the web UI.
 
+use super::detail::DetailError;
 use super::{Chain, Content, Snapshot};
 use crate::config::Config;
 use crate::public::{client_ip, harden, Limiter};
 use anyhow::Result;
-use axum::extract::{ConnectInfo, Request, State};
+use axum::extract::{ConnectInfo, Path, Query, Request, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
@@ -13,6 +14,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use futures_util::{Stream, StreamExt};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
@@ -31,8 +33,33 @@ pub fn routes(chain: Arc<Chain>) -> Router {
         .route("/explorer/v1/blocks", get(|State(c): State<Arc<Chain>>| async move { Json(recent_view(&c.snapshot().c)) }))
         .route("/explorer/v1/difficulty", get(|State(c): State<Arc<Chain>>| async move { Json(difficulty_view(&c.snapshot().c)) }))
         .route("/explorer/v1/fees", get(|State(c): State<Arc<Chain>>| async move { Json(fees_view(&c.snapshot().c)) }))
+        .route("/explorer/v1/block/:id", get(|State(c): State<Arc<Chain>>, Path(id): Path<String>| async move { reply(c.block(&id).await) }))
+        .route("/explorer/v1/block/:id/txs", get(|State(c): State<Arc<Chain>>, Path(id): Path<String>, Query(q): Query<HashMap<String, String>>| async move {
+            reply(c.block_txs(&id, q.get("start").and_then(|s| s.parse().ok()).unwrap_or(0)).await)
+        }))
+        .route("/explorer/v1/tx/:txid", get(|State(c): State<Arc<Chain>>, Path(id): Path<String>, Query(q): Query<HashMap<String, String>>| async move {
+            reply(c.tx(&id, q.get("block").map(String::as_str)).await)
+        }))
+        .route("/explorer/v1/search", get(|State(c): State<Arc<Chain>>, Query(q): Query<HashMap<String, String>>| async move {
+            reply(c.search(q.get("q").map(String::as_str).unwrap_or("")).await)
+        }))
         .route("/explorer/v1/events", get(events))
         .with_state(chain)
+}
+
+/// A lookup result as JSON; the node's own error text stays in the log.
+fn reply(r: Result<Value, DetailError>) -> Response {
+    let (status, msg) = match r {
+        Ok(v) => return Json(v).into_response(),
+        Err(DetailError::Bad(m)) => (StatusCode::BAD_REQUEST, m.to_string()),
+        Err(DetailError::NotFound) => (StatusCode::NOT_FOUND, "not found".to_string()),
+        Err(DetailError::Pruned) => (StatusCode::GONE, "the node has pruned this block".to_string()),
+        Err(DetailError::Node(e)) => {
+            tracing::warn!("explorer lookup failed: {e:#}");
+            (StatusCode::BAD_GATEWAY, "the node does not answer".to_string())
+        }
+    };
+    (status, Json(json!({"error": msg}))).into_response()
 }
 
 fn info_view(c: &Chain, s: &Content) -> Value {
@@ -144,7 +171,7 @@ pub async fn serve_standalone(cfg: Config, chain: Arc<Chain>) -> Result<()> {
     let playlist = music.clone();
     let gate = Gate { limiter: Arc::new(Limiter::new(cfg.public.rate_per_min)), trust_proxy: cfg.public.trust_proxy };
     let app = routes(chain)
-        .merge(crate::public::assets(&cfg.api.ui_dir, &["/"]))
+        .merge(crate::public::assets(&cfg.api.ui_dir, &["/", "/block/*id", "/tx/*txid"]))
         .route("/music/playlist.json", get(move || crate::music::playlist_response(playlist.clone())))
         .nest_service("/music", crate::music::files(music))
         .layer(middleware::from_fn_with_state(gate, guard));

@@ -115,7 +115,7 @@ pub fn router(pool: Arc<Pool>, chain: Option<Arc<crate::chain::Chain>>) -> Route
         .merge(data_routes())
         .route("/api/pool/identity/confirm", get(identity_confirm))
         .route("/pool/identity/confirm", get(identity_confirm))
-        .merge(assets(&pool.cfg.api.ui_dir, &["/", "/pool", "/engine", "/ops", "/miner.html", "/miner", "/miner/*address"]))
+        .merge(assets(&pool.cfg.api.ui_dir, &["/", "/pool", "/engine", "/ops", "/miner.html", "/miner", "/miner/*address", "/block/*id", "/tx/*txid"]))
         .route("/music/playlist.json", get(|State(s): State<St>| crate::music::playlist_response(crate::music::dir(&s.pool.cfg.api.music_dir, &s.pool.cfg.api.ui_dir))))
         .nest_service("/music", crate::music::files(crate::music::dir(&pool.cfg.api.music_dir, &pool.cfg.api.ui_dir)))
         .with_state(st.clone())
@@ -171,6 +171,7 @@ const ASSETS: &[(&str, &str, &str)] = &[
     ("/spa.js", "spa.js", "text/javascript; charset=utf-8"),
     ("/miner.js", "miner.js", "text/javascript; charset=utf-8"),
     ("/explorer.js", "explorer.js", "text/javascript; charset=utf-8"),
+    ("/blocks.js", "blocks.js", "text/javascript; charset=utf-8"),
     ("/llms.txt", "llms.txt", "text/plain; charset=utf-8"),
     ("/robots.txt", "robots.txt", "text/plain; charset=utf-8"),
     ("/favicon.ico", "favicon.ico", "image/x-icon"),

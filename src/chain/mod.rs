@@ -2,6 +2,7 @@
 //! It owns its node connection and shares no lock with the pool (doc-elektron/guideline-mempool-module.md, section 6).
 
 mod blocks;
+pub mod detail;
 mod model;
 mod poll;
 pub mod web;
@@ -110,6 +111,7 @@ pub struct Chain {
     pub pool: bool,
     node: NodeRpc,
     sem: Semaphore,
+    cache: std::sync::Mutex<Vec<(String, Arc<serde_json::Value>)>>,
     snap: watch::Sender<Arc<Snapshot>>,
     pub streams: AtomicUsize,
 }
@@ -139,6 +141,7 @@ impl Chain {
             },
             pool: cfg.runs_pool(),
             sem: Semaphore::new(cfg.explorer.rpc_max_concurrent),
+            cache: std::sync::Mutex::new(Vec::new()),
             node,
             snap,
             streams: AtomicUsize::new(0),
