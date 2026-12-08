@@ -1,0 +1,33 @@
+# photond configuration for the explorer-only Docker setup (profile "explorer" of docker-compose.yml).
+# Copy to photond.mempool.toml in the repository root:
+#   cp docker/photond.mempool.docker.toml photond.mempool.toml
+# Every other option, with its default and accepted values, is described in photond.example.toml.
+
+[service]
+# Options: "mempool" (explorer alone: no wallet, no Stratum, no payouts) | "pool" | "both".
+mode = "mempool"
+
+[node]
+# The node container is called "node"; it writes its RPC cookie into the shared volume mounted at /node.
+rpc_url = "http://node:8332"
+auth = "cookie:/node/.cookie"
+
+[pool]
+# Options: "mainnet" | "testnet4" | "regtest". Must match the node.
+network = "mainnet"
+
+[public]
+# Options: "ip:port".
+listen = "0.0.0.0:8083"
+# Name shown on the page. Options: any text.
+name = "Elektron Mempool"
+# The port is published on 127.0.0.1 of the host only; the optional Caddy sets X-Forwarded-For.
+trust_proxy = true
+
+[explorer]
+# SQLite file with the block history and the address index, kept on the volume.
+db_path = "/data/explorer.db"
+# Options: true | false. Switches the broadcast page and POST /api/tx off when false.
+broadcast = true
+# Options: "" (no fiat display) or a currency code such as "USD" with fiat_rate (fixed price of one ELEK) or fiat_url and fiat_path.
+fiat_currency = ""

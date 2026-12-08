@@ -40,6 +40,28 @@ services:
       - ./music:/app/ui/music:ro     # optional background music, see music/README.md
       - photon-data:/data
 
+  # Explorer alone (mempool, blocks, API and live feed), no pool: the same node, a second photond in service mode "mempool".
+  #   cp docker/photond.mempool.docker.toml photond.mempool.toml
+  #   docker compose --profile explorer up -d --build
+  # The page is on 127.0.0.1:8083; publish it with the TLS profile or any reverse proxy (WebSocket for /api/v1/ws must pass).
+  explorer:
+    build: .
+    profiles:
+      - explorer
+    restart: unless-stopped
+    depends_on:
+      - node
+    ports:
+      - "127.0.0.1:8083:8083"
+    environment:
+      PHOTOND_HEALTH_PORT: "8083"
+      PHOTOND_NODE_RPC_URL: ${PHOTOND_NODE_RPC_URL:-http://node:8332}
+      PHOTOND_NODE_AUTH: ${PHOTOND_NODE_AUTH:-cookie:/node/.cookie}
+    volumes:
+      - node-data:/node:ro
+      - ./photond.mempool.toml:/config/photond.toml:ro
+      - explorer-data:/data
+
   # Optional HTTPS for the public pool page without any other setup:
   #   POOL_DOMAIN=pool.example.org docker compose --profile tls up -d
   # (DNS A/AAAA record of the domain must point at this server, ports 80 and 443 must be open.)
@@ -63,4 +85,5 @@ services:
 volumes:
   node-data:
   photon-data:
+  explorer-data:
   caddy-data:

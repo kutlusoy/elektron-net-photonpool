@@ -47,6 +47,10 @@ See `stack.conf.example`. `SERVICE` (`pool`, `mempool`, `both`; default `both`) 
 - Back up `data/backup/`, `photond.env` and `data/photon/` (the SQLite ledger) offline. The passphrase alone does not recover funds, the descriptor backup alone is useless without the passphrase of a restored wallet file.
 - Payouts stay in dry-run mode until you set `DRY_RUN=false` and run `./install.sh` again.
 
+## 5a. Explorer profile and health check
+
+`docker compose --profile explorer up -d --build` starts a second `photond` in the service mode "mempool" next to the node (`docker/photond.mempool.docker.toml`, copied to `photond.mempool.toml`): the explorer, its API, the live feed and the exports, without pool, wallet or Stratum. It listens on `127.0.0.1:8083` and keeps its history in the volume `explorer-data`. The image carries a `HEALTHCHECK` that requests `/` on the public port (`PHOTOND_HEALTH_PORT`, default 8082; the explorer service sets 8083). `docker/Caddyfile` has a block for the explorer (`EXPLORER_DOMAIN`); the WebSocket of `/api/v1/ws` and the event stream pass through `reverse_proxy`. A reverse proxy of your own MUST pass WebSocket upgrades and SHOULD NOT buffer `/explorer/v1/events`.
+
 ## 6. Tested and not tested
 
 Tested in this repository:

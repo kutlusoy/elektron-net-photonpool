@@ -3,3 +3,9 @@
 {$POOL_DOMAIN} {
 	reverse_proxy photond:8082
 }
+
+# Explorer profile: set EXPLORER_DOMAIN as well; WebSocket (/api/v1/ws) and the event stream pass through reverse_proxy unchanged.
+{$EXPLORER_DOMAIN:explorer.invalid} {
+	encode zstd gzip
+	reverse_proxy explorer:8083
+}

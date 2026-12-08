@@ -164,6 +164,7 @@ Mempool explorer, fee estimation, full compatible API, exports, API page
 - CSV exports under `/explorer/v1/export/`: `graphs.csv`, `mining.csv`, `blocks.csv`, `address/:addr/txs.csv`; a CSV link sits on the graphs, mining, blocks and address pages. Text fields that a spreadsheet would read as a formula are defused.
 - New page `/api-docs` (menu entry API) lists every public endpoint.
 - `cargo clippy` warnings of the explorer module cleared.
+- Docker: profile `explorer` (explorer alone, `docker/photond.mempool.docker.toml`), `HEALTHCHECK` in the image, Caddy block for the explorer domain.
 
 Mempool explorer, more languages
 - The explorer is translated to Turkish, Spanish, French, Italian, Portuguese, Dutch, Polish, Russian, Swedish and Greek (`ui/lang/<code>.js`, 369 texts each, same keys as the German file). The browser language picks one on the first visit, the select next to the clock changes it; a missing text falls back to English.
