@@ -297,6 +297,7 @@ Views.address = (() => {
       <p class="warn" id="a-note" hidden></p>
       <div class="xg" id="a-boxes"></div>
       <section class="xb xw" id="a-txsec" hidden aria-label="${esc(T('Transactions'))}">${h2('TRANSACTIONS', '', 'a-count')}<div id="a-txs"></div><div class="more"><button type="button" id="a-more" hidden>${esc(T('LOAD MORE'))}</button></div></section>
+      <section class="xb xw" id="a-chk" hidden aria-label="${esc(T('Check against the node'))}">${h2('CHECK AGAINST THE NODE')}<div><p class="dim">${esc(T('The node scans its whole set of unspent outputs for this address and the result is compared with the index.'))}</p><p id="a-chkres" role="status"></p><button type="button" id="a-chkbtn">${esc(T('CHECK'))}</button></div></section>
       <section class="xb xw" id="a-usec" hidden aria-label="${esc(T('Unspent outputs'))}">${h2('UNSPENT OUTPUTS')}<div id="a-utxos"></div></section>
     </main>`;
 
@@ -333,6 +334,31 @@ Views.address = (() => {
     loading = false;
   }
 
+  const VERDICT = {
+    match: ['ok', 'The index and the node agree: {b} ELEK in {n} unspent outputs.'],
+    older: ['ok', 'The node holds {d} ELEK more than the index. That is expected when the address has unspent outputs older than the blocks the index covers.'],
+    mismatch: ['err', 'The index holds {d} ELEK more than the node reports. The index may have missed a spend; this should not happen.'],
+    indexing: ['warn', 'The index is still being built, so the figures cannot be compared yet.'],
+    behind: ['warn', 'The chain moved while checking. Check again in a moment.'],
+  };
+
+  async function check() {
+    const btn = $('#a-chkbtn'), out = $('#a-chkres');
+    btn.disabled = true;
+    out.className = 'dim';
+    out.textContent = T('scanning the unspent outputs ...');
+    try {
+      const r = await get(`/address/${encodeURIComponent(addr)}/check`);
+      const [cls, text] = VERDICT[r.verdict] || ['warn', r.verdict];
+      out.className = cls;
+      out.textContent = T(text, { b: coins(r.node.balance), n: num(r.node.nUtxo), d: coins(Math.abs(r.difference)) }) + ' (' + T('node') + ': ' + coins(r.node.balance) + ', ' + T('index') + ': ' + coins(r.index.balance) + ')';
+    } catch (e) {
+      out.className = 'err';
+      out.textContent = T('the check failed') + ' (' + e.message + ')';
+    }
+    btn.disabled = false;
+  }
+
   async function utxos() {
     try {
       const u = await get(`/address/${encodeURIComponent(addr)}/utxos`);
@@ -345,6 +371,7 @@ Views.address = (() => {
     try {
       const a = await get('/address/' + encodeURIComponent(addr));
       summary(a);
+      $('#a-chk').hidden = false;
       $('#statusline').innerHTML = `<span>${esc(T('net'))} <b>${esc((Modules.info || {}).network || '')}</b></span><span>${esc(T('balance'))} <b>${coins(a.balance)}</b></span><span>${esc(T('transactions'))} <b>${num(a.nTx)}</b></span>`;
       if (first) { more(); utxos(); }
       else if (a.index && !a.index.complete) { shown = 0; last = null; more(); utxos(); }
@@ -362,6 +389,7 @@ Views.address = (() => {
     Ex.bindSearch(root);
     copyHandler(root, offs);
     $('#a-more').addEventListener('click', more);
+    $('#a-chkbtn').addEventListener('click', check);
     $('#a-head').innerHTML = `<h1 class="xh"><span>${esc(T('ADDRESS'))}</span>${isPq(addr) ? pqTag() : ''}</h1>${hashRow(T('address'), addr)}`;
     Modules.ready.then(() => load(true));
     timers.push(setInterval(() => { if (incomplete) load(false); }, 10000));

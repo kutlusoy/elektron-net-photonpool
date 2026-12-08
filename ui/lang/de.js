@@ -235,5 +235,17 @@ I18n.add('de', 'Deutsch', {
  "gold outline: 8k WU or more, the size of a PQ payment": "goldener Umriss: ab 8k WU, die Größe einer PQ-Zahlung",
  "post-quantum payments in this block": "Post-Quantum-Zahlungen in diesem Block",
  "PQ by output script": "PQ per Ausgangsskript",
- "PQ by signature shape": "PQ per Signaturform"
+ "PQ by signature shape": "PQ per Signaturform",
+ "Check against the node": "Gegen den Node prüfen",
+ "CHECK AGAINST THE NODE": "GEGEN DEN NODE PRÜFEN",
+ "CHECK": "PRÜFEN",
+ "The node scans its whole set of unspent outputs for this address and the result is compared with the index.": "Der Node durchsucht seine gesamte Menge unausgegebener Ausgänge nach dieser Adresse, das Ergebnis wird mit dem Index verglichen.",
+ "The index and the node agree: {b} ELEK in {n} unspent outputs.": "Index und Node stimmen überein: {b} ELEK in {n} unausgegebenen Ausgängen.",
+ "The node holds {d} ELEK more than the index. That is expected when the address has unspent outputs older than the blocks the index covers.": "Der Node hat {d} ELEK mehr als der Index. Das ist normal, wenn die Adresse unausgegebene Ausgänge hat, die älter sind als die vom Index abgedeckten Blöcke.",
+ "The index holds {d} ELEK more than the node reports. The index may have missed a spend; this should not happen.": "Der Index hat {d} ELEK mehr als der Node meldet. Dem Index könnte eine Ausgabe entgangen sein; das sollte nicht vorkommen.",
+ "The index is still being built, so the figures cannot be compared yet.": "Der Index wird noch aufgebaut, die Zahlen lassen sich noch nicht vergleichen.",
+ "The chain moved while checking. Check again in a moment.": "Die Kette ist während der Prüfung weitergelaufen. Gleich noch einmal prüfen.",
+ "scanning the unspent outputs ...": "durchsuche die unausgegebenen Ausgänge ...",
+ "the check failed": "die Prüfung ist fehlgeschlagen",
+ "index": "Index"
 });

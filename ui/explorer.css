@@ -209,3 +209,43 @@ a.addr:hover, a.addr:focus-visible { text-decoration: underline dotted; }
 .pqchip { font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .08em; color: var(--pq); border: 1px solid var(--pq); padding: 0 4px; text-shadow: 0 0 6px rgba(255, 201, 77, .6); white-space: nowrap; }
 .legend b { color: var(--pq); }
 .io .who { min-width: 0; }
+
+/* TRON look: a light grid floor under the pages, a light trail along the blocks strip, corner brackets in the two theme colors, an identity disc around the tip */
+:is(.v-mempool, .v-block, .v-tx, .v-blocks, .v-mblock, .v-address) { position: relative; isolation: isolate; overflow: hidden; }
+:is(.v-mempool, .v-block, .v-tx, .v-blocks, .v-mblock, .v-address)::before {
+  content: ""; position: absolute; left: -20%; right: -20%; bottom: 0; height: 46%; z-index: -1; pointer-events: none;
+  background:
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--c1) 55%, transparent) 0 1px, transparent 1px 64px),
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--c1) 55%, transparent) 0 1px, transparent 1px 48px);
+  background-position: 0 0;
+  transform: perspective(420px) rotateX(62deg); transform-origin: 50% 100%;
+  mask-image: linear-gradient(0deg, #000 0%, transparent 85%); -webkit-mask-image: linear-gradient(0deg, #000 0%, transparent 85%);
+  animation: floor 3.2s linear infinite;
+}
+@keyframes floor { to { background-position: 0 48px, 0 48px; } }
+
+.xb::after { content: ""; position: absolute; inset: -1px; pointer-events: none; filter: drop-shadow(0 0 3px var(--c1));
+  background:
+    linear-gradient(var(--c1), var(--c1)) top left / 18px 2px no-repeat, linear-gradient(var(--c1), var(--c1)) top left / 2px 18px no-repeat,
+    linear-gradient(var(--c2), var(--c2)) bottom right / 18px 2px no-repeat, linear-gradient(var(--c2), var(--c2)) bottom right / 2px 18px no-repeat; }
+.xb h2 { border-bottom: 1px solid; border-image: linear-gradient(90deg, var(--c1), color-mix(in srgb, var(--c1) 10%, transparent) 75%) 1; }
+.xh span { text-shadow: 0 0 14px var(--glow); }
+
+.xs::after { content: ""; position: absolute; top: 50%; left: -160px; width: 160px; height: 3px; margin-top: -1px; pointer-events: none; z-index: 0;
+  background: linear-gradient(90deg, transparent, var(--c1) 70%, #fff); filter: drop-shadow(0 0 6px var(--c1)); animation: cycle 6s linear infinite; }
+.strip { z-index: 1; }
+@keyframes cycle { to { left: 100%; } }
+
+.ring { position: relative; }
+.ring::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; border: 2px dashed var(--c2); opacity: .75; animation: spin 16s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.tile.proj { overflow: hidden; }
+.tile.proj::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, transparent 42%, color-mix(in srgb, var(--c) 32%, transparent) 50%, transparent 58%) 0 0 / 100% 300%; animation: sweep 4s linear infinite; }
+@keyframes sweep { from { background-position: 0 100%; } to { background-position: 0 -100%; } }
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.v-mempool, .v-block, .v-tx, .v-blocks, .v-mblock, .v-address)::before, .xs::after, .ring::after, .tile.proj::after { animation: none; }
+}
+@media (max-width: 720px) { :is(.v-mempool, .v-block, .v-tx, .v-blocks, .v-mblock, .v-address)::before { height: 30%; } }
+.tilebox::after { display: none; }

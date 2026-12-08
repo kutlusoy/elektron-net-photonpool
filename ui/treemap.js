@@ -49,6 +49,11 @@ window.Treemap = (() => {
       const hue = Ex.hueOf(r.it.rate);
       g.fillStyle = `hsl(${hue} 100% 46% / .85)`;
       g.fillRect(r.x + .5, r.y + .5, Math.max(0, r.w - 1), Math.max(0, r.h - 1));
+      if (r.w > 5 && r.h > 5) {
+        g.strokeStyle = `hsl(${hue} 100% 74% / .75)`;
+        g.lineWidth = 1;
+        g.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+      }
       if (r.it.a >= HEAVY && r.w > 4 && r.h > 4) {
         g.strokeStyle = '#ffc94d';
         g.lineWidth = 1.5;
