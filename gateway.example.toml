@@ -10,7 +10,7 @@ node_rpc_url = "http://127.0.0.1:19332"
 # How to log in to the node.
 # Options: "user:password" | "cookie:/path/to/.cookie" | "env:VARIABLE" (the variable holds "user:password")
 node_auth = "cookie:/path/to/.cookie"
-# Options: "mainnet" | "testnet" | "regtest".
+# Options: "mainnet" | "testnet4" | "regtest" ("testnet4" is the recommended test network; the older "testnet" is still accepted).
 network = "mainnet"
 
 # Pool: address of its Photon listener and its Noise public key (pinned; shown in the pool log and in /api/v1/summary).

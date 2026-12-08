@@ -170,7 +170,7 @@ All options with comments are in [`photond.example.toml`](photond.example.toml) 
 | Option | Meaning |
 |---|---|
 | `node.rpc_url`, `node.auth` | Node JSON-RPC and credentials (`user:password` or `cookie:/path`) |
-| `pool.network` | `mainnet`, `testnet` or `regtest`, must match the node |
+| `pool.network` | `mainnet`, `testnet4` (recommended test network), `testnet` (older) or `regtest`, must match the node |
 | `payout.wallet`, `payout.wallet_addresses` | Node wallet for payouts; the pool provisions its own payout addresses from it (then `pool.payout_addresses` can stay empty) |
 | `payout.dry_run`, `payout.min_payout_leptons`, `payout.fee_pct.*`, `payout.pplns.window_factor` | Payout switch (default dry run) and the mode parameters, all with standard defaults |
 | `pool.payout_addresses` | Pool-owned addresses; more addresses give miners more independent search space (see the sizing table in [`doc-elektron/guideline-photon-architecture.md`](doc-elektron/guideline-photon-architecture.md)) |
