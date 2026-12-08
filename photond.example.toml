@@ -232,6 +232,7 @@ rpc_max_concurrent = 2
 projected_blocks = 8
 # Height from which spends of post-quantum outputs (witness version 2, EIP-2) are standard on this chain. Until then the explorer marks them as
 # nonstandard. The explorer counts 6 more blocks (the confirmation depth of the EIP). Options: -1 (no activation published) or a block height. Default -1.
+# On testnet4 every rule that is active on mainnet is active from block 1, so set 1 there (pruning depth and snapshots are the same as on mainnet).
 pq_activation_height = -1
 # SQLite file with the block history (kept for good) and the transaction and address index (kept for the retained blocks only). Empty: no store,
 # no address pages and no history. Options: a file path or "". Default "explorer.db".
