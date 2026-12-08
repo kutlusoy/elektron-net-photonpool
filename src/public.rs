@@ -130,10 +130,15 @@ pub async fn serve(pool: Arc<Pool>, chain: Option<Arc<crate::chain::Chain>>) -> 
     Ok(())
 }
 
+/// Paths that count against the per-IP request limit: the data APIs, not the pool identity callback of the registry.
+pub fn rate_limited(path: &str) -> bool {
+    path.starts_with("/public/v1/") || path.starts_with("/explorer/v1/") || (path.starts_with("/api/") && !path.starts_with("/api/pool/"))
+}
+
 async fn guard(State(st): State<St>, ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request, next: Next) -> Response {
     let ip = client_ip(peer.ip(), req.headers(), st.pool.cfg.public.trust_proxy);
     // only the data API is rate limited: a page view fetches about ten static files, and the music streams in ranges
-    let limited = req.uri().path().starts_with("/public/v1/") || req.uri().path().starts_with("/explorer/v1/") || req.uri().path().starts_with("/api/v1/");
+    let limited = rate_limited(req.uri().path());
     let mut resp = if !limited || st.limiter.allow(ip) {
         next.run(req).await
     } else {

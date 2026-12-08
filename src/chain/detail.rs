@@ -187,7 +187,7 @@ fn tx_json(t: &Value) -> Value {
 
 impl Chain {
     /// A node call whose "not found" answer is a value, every other error stays an error.
-    async fn rpc_opt(&self, method: &str, params: Value) -> Res<Option<Value>> {
+    pub(super) async fn rpc_opt(&self, method: &str, params: Value) -> Res<Option<Value>> {
         match self.rpc(method, params).await {
             Ok(v) => Ok(Some(v)),
             Err(e) => match DetailError::from(e) {

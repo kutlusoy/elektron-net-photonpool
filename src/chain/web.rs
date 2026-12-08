@@ -63,6 +63,7 @@ pub fn routes(chain: Arc<Chain>) -> Router {
             Json(c.pq_blocks(from).await)
         }))
         .route("/api/v1/pool-registry/report", post(pool_report))
+        .merge(compat_routes())
         .route("/explorer/v1/fiat", get(|State(c): State<Arc<Chain>>| async move { Json(c.fiat_view()) }))
         .route("/explorer/v1/tx", post(broadcast))
         .route("/explorer/v1/events", get(events))
@@ -141,6 +142,87 @@ async fn pool_report(State(c): State<Arc<Chain>>, body: axum::body::Bytes) -> Re
         Err(ReportError::Bad(m)) => (StatusCode::BAD_REQUEST, Json(json!({"error": m}))).into_response(),
         Err(ReportError::Unknown) => (StatusCode::NOT_FOUND, Json(json!({"error": "pool is not in the registry"}))).into_response(),
         Err(ReportError::Off) => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error": "pool names are switched off"}))).into_response(),
+    }
+}
+
+fn text(s: impl Into<String>) -> Response {
+    ([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], s.into()).into_response()
+}
+
+fn text_error(r: Result<String, DetailError>) -> Response {
+    match r {
+        Ok(s) => text(s),
+        Err(DetailError::Bad(m)) => (StatusCode::BAD_REQUEST, m).into_response(),
+        Err(DetailError::NotFound) => (StatusCode::NOT_FOUND, "Not Found").into_response(),
+        Err(DetailError::Pruned) => (StatusCode::GONE, "the node has pruned this block").into_response(),
+        Err(DetailError::Node(e)) => {
+            tracing::warn!("compat lookup failed: {e:#}");
+            (StatusCode::BAD_GATEWAY, "the node does not answer").into_response()
+        }
+    }
+}
+
+/// The mempool.space compatible subset (`/api/...`), see `compat.rs`.
+fn compat_routes() -> Router<Arc<Chain>> {
+    use super::compat as k;
+    type S = State<Arc<Chain>>;
+    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    Router::new()
+        .route("/api/v1/fees/recommended", get(|State(c): S| async move { Json(k::fees(&fees_view(&c.snapshot().c))) }))
+        .route("/api/v1/fees/mempool-blocks", get(|State(c): S| async move { Json(k::mempool_blocks(&projected_view(&c.snapshot().c))) }))
+        .route("/api/v1/difficulty-adjustment", get(move |State(c): S| async move { Json(k::difficulty_adjustment(&difficulty_view(&c.snapshot().c), now())) }))
+        .route("/api/mempool", get(|State(c): S| async move { Json(k::mempool(&mempool_view(&c.snapshot().c))) }))
+        .route("/api/blocks/tip/height", get(|State(c): S| async move { text(c.snapshot().c.tip.height.to_string()) }))
+        .route("/api/blocks/tip/hash", get(|State(c): S| async move { text(c.snapshot().c.tip.hash.clone()) }))
+        .route("/api/block-height/:h", get(|State(c): S, Path(h): Path<u32>| async move {
+            text_error(c.block(&h.to_string()).await.map(|b| b["hash"].as_str().unwrap_or("").to_string()))
+        }))
+        .route("/api/block/:hash", get(|State(c): S, Path(id): Path<String>| async move { reply(c.block(&id).await.map(|b| k::block(&b))) }))
+        .route("/api/block/:hash/status", get(|State(c): S, Path(id): Path<String>| async move { reply(c.block(&id).await.map(|b| k::block_status(&b))) }))
+        .route("/api/v1/blocks", get(|State(c): S| async move { compat_blocks(&c, None).await }))
+        .route("/api/v1/blocks/:height", get(|State(c): S, Path(h): Path<u32>| async move { compat_blocks(&c, Some(h)).await }))
+        .route("/api/blocks", get(|State(c): S| async move { compat_blocks(&c, None).await }))
+        .route("/api/blocks/:height", get(|State(c): S, Path(h): Path<u32>| async move { compat_blocks(&c, Some(h)).await }))
+        .route("/api/tx/:txid", get(|State(c): S, Path(id): Path<String>, Query(q): Query<HashMap<String, String>>| async move {
+            reply(c.tx(&id, q.get("block").map(String::as_str)).await.map(|t| if t["replaced"].is_object() { Value::Null } else { k::tx(&t) }).and_then(|v| if v.is_null() { Err(DetailError::NotFound) } else { Ok(v) }))
+        }))
+        .route("/api/tx/:txid/status", get(|State(c): S, Path(id): Path<String>| async move { reply(c.tx(&id, None).await.map(|t| k::tx_status(&t))) }))
+        .route("/api/tx/:txid/hex", get(|State(c): S, Path(id): Path<String>| async move {
+            text_error(c.tx(&id, None).await.and_then(|t| t["hex"].as_str().map(String::from).ok_or(DetailError::NotFound)))
+        }))
+        .route("/api/tx", post(compat_broadcast))
+        .route("/api/address/:addr", get(|State(c): S, Path(a): Path<String>| async move { reply(c.address(&a).await.map(|v| k::address(&v))) }))
+        .route("/api/address/:addr/txs", get(|State(c): S, Path(a): Path<String>, Query(q): Query<HashMap<String, String>>| async move {
+            reply(c.compat_address_txs(&a, q.get("after_txid").map(String::as_str)).await)
+        }))
+}
+
+/// The ten blocks up to `from` (default: the tip), newest first.
+async fn compat_blocks(c: &Chain, from: Option<u32>) -> Response {
+    let tip = c.snapshot().c.tip.height;
+    let list = c.blocks_from(from.unwrap_or(tip)).await;
+    let mut out: Vec<Value> = Vec::new();
+    for b in list.iter().take(10) {
+        out.push(super::compat::block(&block_json(c, b)));
+    }
+    Json(Value::Array(out)).into_response()
+}
+
+/// `POST /api/tx`: the raw hex as body, the answer is the txid as text (mempool.space behaviour).
+async fn compat_broadcast(State(c): State<Arc<Chain>>, body: axum::body::Bytes) -> Response {
+    use super::detail::BroadcastError;
+    if body.len() > super::detail::BROADCAST_MAX + 64 {
+        return (StatusCode::PAYLOAD_TOO_LARGE, "transaction too large").into_response();
+    }
+    match c.broadcast(std::str::from_utf8(&body).unwrap_or("").trim()).await {
+        Ok(txid) => text(txid),
+        Err(BroadcastError::Off) => (StatusCode::SERVICE_UNAVAILABLE, "broadcasting is switched off on this instance").into_response(),
+        Err(BroadcastError::Bad(m)) => (StatusCode::BAD_REQUEST, m).into_response(),
+        Err(BroadcastError::Rejected { code, message }) => (StatusCode::BAD_REQUEST, format!("sendrawtransaction RPC error {code}: {message}")).into_response(),
+        Err(BroadcastError::Node(e)) => {
+            tracing::warn!("broadcast failed: {e:#}");
+            (StatusCode::BAD_GATEWAY, "the node does not answer").into_response()
+        }
     }
 }
 
@@ -237,7 +319,7 @@ struct Gate {
 
 async fn guard(State(g): State<Gate>, ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request, next: Next) -> Response {
     let ip = client_ip(peer.ip(), req.headers(), g.trust_proxy);
-    let limited = req.uri().path().starts_with("/explorer/v1/") || req.uri().path().starts_with("/api/v1/");
+    let limited = crate::public::rate_limited(req.uri().path());
     let mut resp = if !limited || g.limiter.allow(ip) {
         next.run(req).await
     } else {

@@ -154,5 +154,9 @@ Mempool explorer, fiat display
 - New `[explorer]` keys `fiat_currency` (empty switches it off), `fiat_rate`, `fiat_url`, `fiat_path` (dotted path to the number in the JSON) and `fiat_refresh_secs` (default 600). New API `GET /explorer/v1/fiat` (`{currency, rate, time}`, `null` when off), also in `/explorer/v1/info` as `fiat`. Open pages read the rate again every 5 minutes.
 - Fiat values are shown only; fee rates stay in lepton per virtual byte.
 
+Mempool explorer, mempool.space compatible API
+- A subset of the mempool.space REST API under `/api/`, so tools written for it work against this node: `v1/fees/recommended`, `v1/fees/mempool-blocks`, `v1/difficulty-adjustment`, `mempool`, `blocks/tip/height`, `blocks/tip/hash`, `block-height/:h`, `block/:hash`, `block/:hash/status`, `blocks[/:height]` and `v1/blocks[/:height]`, `tx/:txid` (`?block=<hash>` as hint), `tx/:txid/status`, `tx/:txid/hex`, `POST tx` (raw hex, answer the txid as text; switched off with `[explorer] broadcast = false`), `address/:addr` and `address/:addr/txs`. Amounts are leptons where mempool.space says satoshi.
+- All `/api/` paths except the registry callback `/api/pool/` count against the per-IP request limit.
+
 Known limits
 - No real ASIC hardware test yet (first one: Bitaxe, see `doc-elektron/guideline-release-and-bitaxe-test.md`), Stratum V2 not implemented, no mainnet-scale benchmark, Docker images not yet built in CI.

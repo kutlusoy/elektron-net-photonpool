@@ -2,6 +2,7 @@
 //! It owns its node connection and shares no lock with the pool (doc-elektron/guideline-mempool-module.md, section 6).
 
 mod blocks;
+mod compat;
 pub mod detail;
 mod fiat;
 mod indexer;
