@@ -4,8 +4,9 @@ Views.mempool = (() => {
 const timers = [], offs = [];
 let source = null;
 const on = (t, ev, fn) => { t.addEventListener(ev, fn); offs.push(() => t.removeEventListener(ev, fn)); };
-const TEMPLATE = `<div class="statusline" id="statusline" role="status" aria-live="off"></div>
+const TEMPLATE = () => `<div class="statusline" id="statusline" role="status" aria-live="off"></div>
   <main class="ex" id="ex">
+    ${Ex.searchHtml()}
     <section class="xs" aria-label="Blocks"><div class="strip" id="strip" tabindex="0"></div></section>
     <div class="xg">
       <section class="xb" aria-label="Fees"><h2><span>FEES</span><em>lepton per vbyte</em></h2><div id="x-fees"></div></section>
@@ -22,7 +23,13 @@ const view = { info: null, mem: null, fees: null, proj: null, blocks: [], diff: 
 
 async function get(path) {
   const r = await fetch('/explorer/v1' + path, { cache: 'no-store' });
-  if (!r.ok) throw new Error('HTTP ' + r.status);
+  if (!r.ok) {
+    let m = 'HTTP ' + r.status;
+    try { m = (await r.json()).error || m; } catch (_) { /* no JSON body */ }
+    const e = new Error(m);
+    e.status = r.status;
+    throw e;
+  }
   return r.json();
 }
 
@@ -55,17 +62,37 @@ const meter = (frac, cells) => {
   return `<div class="meter" role="img" aria-label="${Math.round(frac * 100)} percent">${Array.from({ length: cells }, (_, i) => `<i${i < on ? ' class="on"' : ''}></i>`).join('')}</div>`;
 };
 
+const searchHtml = () => '<form class="xsearch" role="search"><input type="search" name="q" placeholder="block height, block hash or transaction id" autocomplete="off" spellcheck="false" maxlength="100" aria-label="Search"><button type="submit">GO</button><span class="xmsg" role="status"></span></form>';
+function bindSearch(root) {
+  const f = root.querySelector('.xsearch');
+  if (!f) return;
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const q = f.q.value.trim(), msg = f.querySelector('.xmsg');
+    msg.textContent = '';
+    if (!q) return;
+    try {
+      const r = await get('/search?q=' + encodeURIComponent(q));
+      if (r.type === 'block') SPA.go('/block/' + r.id);
+      else if (r.type === 'tx') SPA.go('/tx/' + r.id + (r.block ? '?block=' + r.block : ''));
+      else if (r.type === 'address') msg.textContent = 'address pages need the address index, which is not built yet';
+      else msg.textContent = r.reason === 'above the tip' ? 'that height is above the chain tip' : 'nothing found (transactions of older blocks are pruned or not indexed, search a block or a recent transaction)';
+    } catch (err) { msg.textContent = 'search failed (' + err.message + ')'; }
+  });
+}
+
 function tile(kind, b, i) {
   const h = hueOf(b.medianFee || 0), f = fillPct(b.fill);
   const head = kind === 'proj' ? (i === 0 ? 'NEXT' : '+' + i) : '#' + num(b.height);
   const when = kind === 'proj' ? 'in ~' + dur((i + 1) * 60) : ago(b.time) + ' ago';
   const range = b.feeRange ? `${rate(b.feeRange[0])} - ${rate(b.feeRange[1])}` : '-';
-  return `<article class="tile ${kind}" data-h="${h}" data-f="${f}%" aria-label="${kind === 'proj' ? 'projected block ' + (i + 1) : 'block ' + b.height}">
+  const href = kind === 'conf' ? ` href="/block/${esc(b.hash)}"` : '';
+  return `<${kind === 'conf' ? 'a' : 'article'} class="tile ${kind}"${href} data-h="${h}" data-f="${f}%" aria-label="${kind === 'proj' ? 'projected block ' + (i + 1) : 'block ' + b.height}">
     <header><b>${esc(head)}</b><span>${esc(when)}</span></header>
     <div class="tank" aria-hidden="true"><i></i><em>${f.toFixed(f < 10 ? 1 : 0)}%</em></div>
     <div class="med">~${rate(b.medianFee || 0)}<small> l/vB</small></div>
     <dl><dt>range</dt><dd>${range}</dd><dt>txs</dt><dd>${num(b.nTx)}</dd><dt>fees</dt><dd>${coins(b.totalFees)}</dd>${kind === 'conf' ? `<dt>size</dt><dd>${wbytes(b.size)}</dd>` : `<dt>weight</dt><dd>${(b.weight / 1000).toFixed(0)}k</dd>`}</dl>
-  </article>`;
+  </${kind === 'conf' ? 'a' : 'article'}>`;
 }
 
 function renderStrip() {
@@ -151,7 +178,7 @@ function renderBlocks() {
   const cols = ['height', 'age', 'time', 'txs', 'size', 'fill', 'fees', 'median', 'range', 'reward'];
   $('#x-blocks').innerHTML = `<table class="xt"><thead><tr>${cols.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${bl.map((b) => {
     const cells = [num(b.height), ago(b.time) + ' ago', stamp(b.time), num(b.nTx), wbytes(b.size), pct(b.fill), coins(b.totalFees), rate(b.medianFee) + ' l/vB', `${rate(b.feeRange[0])} - ${rate(b.feeRange[1])}`, coins(b.subsidy + b.totalFees)];
-    return `<tr>${cells.map((c, n) => `<td data-label="${cols[n]}">${esc(c)}</td>`).join('')}</tr>`;
+    return `<tr>${cells.map((c, n) => `<td data-label="${cols[n]}">${n === 0 ? `<a href="/block/${esc(b.hash)}">${esc(c)}</a>` : esc(c)}</td>`).join('')}</tr>`;
   }).join('')}</tbody></table>`;
 }
 
@@ -209,8 +236,12 @@ async function boot() {
   timers.push(setInterval(tick, 1000));
 }
 
+// shared with the block and transaction views (blocks.js)
+window.Ex = { get, rate, vbytes, wbytes, dur, stamp, fillPct, hueOf, paint, kv, meter, tile, searchHtml, bindSearch };
+
 function mount(root) {
-  root.innerHTML = TEMPLATE;
+  root.innerHTML = TEMPLATE();
+  Ex.bindSearch(root);
   view.centered = false;
   boot();
 }
