@@ -41,7 +41,7 @@ function copyHandler(root, offs) {
 }
 
 const pqTag = () => `<em class="pqtag" title="${esc(T('post-quantum output (witness version 2, SLH-DSA)'))}">PQ</em>`;
-const who = (o) => (o.address ? `<a class="addr" href="/address/${esc(o.address)}">${esc(o.address)}</a>${o.pq ? pqTag() : ''}` : span('dim', o.type === 'nulldata' ? T('OP_RETURN, no address') : o.type ? o.type : T('no address')));
+const who = (o) => (o.address ? `<span class="who"><a class="addr" href="/address/${esc(o.address)}">${esc(o.address)}</a>${o.pq ? pqTag() : ''}</span>` : span('dim', o.type === 'nulldata' ? T('OP_RETURN, no address') : o.type ? o.type : T('no address')));
 
 // a list that shows the first entries and keeps the rest one tap away
 function folded(items, max, label) {
@@ -52,7 +52,7 @@ function folded(items, max, label) {
 function inputLi(i) {
   if (i.coinbase) return `<li class="io cb"><span class="addr">COINBASE</span><span class="dim">${esc(T('newly generated coins'))}</span></li>`;
   const from = i.txid ? `<a class="from" href="/tx/${esc(i.txid)}">${esc(short(i.txid, 8, 4))}:${esc(i.vout)}</a>` : '';
-  const wit = i.pq && i.witnessSizes ? `<span class="wit">${esc(T('witness'))} ${i.witnessSizes.map((n) => num(n) + ' B').join(' + ')}</span>` : '';
+  const wit = i.pq && i.witnessSizes ? `<span class="wit">${esc(T('witness'))} ${i.witnessSizes.map((n) => num(n) + ' B').join(' + ')}</span><span class="dim">${esc(i.pqBy === 'script' ? T('PQ by output script') : T('PQ by signature shape'))}</span>` : '';
   return `<li class="io">${who(i)}<span class="v">${i.value == null ? span('dim', T('unknown')) : coins(i.value)}</span>${from}${wit}</li>`;
 }
 function outputLi(o) {
@@ -92,7 +92,7 @@ Views.block = (() => {
   function head() {
     const prev = b.height > 0 && b.prev ? lnk('/block/' + b.prev, '< ' + T('PREV'), 'nav') : `<span class="nav off">&lt; ${esc(T('PREV'))}</span>`;
     const next = b.next ? lnk('/block/' + b.next, T('NEXT') + ' >', 'nav') : `<span class="nav off">${esc(T('NEXT'))} &gt;</span>`;
-    $('#b-head').innerHTML = `<h1 class="xh"><span>${esc(T('BLOCK'))}</span> <b>#${num(b.height)}</b><nav class="pn" aria-label="${esc(T('Neighbour blocks'))}">${prev}${next}</nav></h1>${hashRow(T('hash'), b.hash)}`;
+    $('#b-head').innerHTML = `<h1 class="xh"><span>${esc(T('BLOCK'))}</span> <b>#${num(b.height)}</b>${b.pq ? pqTag() : ''}<nav class="pn" aria-label="${esc(T('Neighbour blocks'))}">${prev}${next}</nav></h1>${hashRow(T('hash'), b.hash)}`;
   }
 
   function headerBox() {
@@ -425,7 +425,7 @@ Views.mblock = (() => {
       ${Ex.searchHtml()}
       <div id="m-head"></div>
       <section class="xb xw" aria-label="${esc(T('Projected block'))}">${h2('TRANSACTIONS', 'area is weight, color is fee rate')}<div class="pbk"><div class="tmwrap big"><canvas id="m-tm" aria-label="${esc(T('Transactions of the projected block, area is weight, color is fee rate'))}"></canvas></div><div class="tip" id="m-tip" role="status"></div>
-        <div class="legend" aria-hidden="true"><span>${esc(T('cheap'))}</span><i></i><span>${esc(T('expensive'))}</span><b>${esc(T('outline: 8k WU or more'))}</b></div></div></section>
+        <div class="legend" aria-hidden="true"><span>${esc(T('cheap'))}</span><i></i><span>${esc(T('expensive'))}</span><b>${esc(T('gold outline: 8k WU or more, the size of a PQ payment'))}</b></div></div></section>
       <section class="xb xw" aria-label="${esc(T('Highest fee rates'))}">${h2('HIGHEST FEE RATES', 'first 50 transactions')}<div id="m-list"></div></section>
     </main>`;
 

@@ -17,7 +17,7 @@ const TEMPLATE = () => `<div class="statusline" id="statusline" role="status" ar
         <div class="bctl"><button type="button" data-step="-1" aria-label="${esc(T('previous projected block'))}">&lt;</button><button type="button" data-step="1" aria-label="${esc(T('next projected block'))}">&gt;</button><span id="p-bstat"></span><a id="p-blink" href="/mempool-block/0">${esc(T('OPEN'))} &gt;</a></div>
         <div class="tmwrap"><canvas id="tm" aria-label="${esc(T('Transactions of the projected block, area is weight, color is fee rate'))}"></canvas></div>
         <div class="tip" id="p-tip" role="status"></div>
-        <div class="legend" aria-hidden="true"><span>${esc(T('cheap'))}</span><i></i><span>${esc(T('expensive'))}</span><b>${esc(T('outline: 8k WU or more'))}</b></div>
+        <div class="legend" aria-hidden="true"><span>${esc(T('cheap'))}</span><i></i><span>${esc(T('expensive'))}</span><b>${esc(T('gold outline: 8k WU or more, the size of a PQ payment'))}</b></div>
       </div></section>
       <section class="xb xp" data-pane="info" aria-label="${esc(T('Network'))}"><h2><span>${esc(T('NETWORK'))}</span></h2><div class="pb"><nav class="subtabs" id="subtabs">${[['fees', 'FEES'], ['epoch', 'DIFFICULTY'], ['halving', 'HALVING'], ['chain', 'CHAIN']].map(([k, n]) => `<button type="button" data-itab="${k}">${esc(T(n))}</button>`).join('')}</nav><div id="p-info"></div></div></section>
     </div>
@@ -37,8 +37,18 @@ async function get(path) {
   return r.json();
 }
 
+// blocks with post-quantum activity, for the gold marks on the strip; asked again shortly after a new tip because the index may not have the block yet
+function loadPq() {
+  const h = view.info && view.info.tip.height;
+  if (h == null) return;
+  get('/pq/blocks?from=' + Math.max(0, h - 60)).then((m) => { view.pq = m; renderStrip(); }).catch(() => { /* marks are optional */ });
+}
+
 function apply(d) {
-  if (d.info) view.info = d.info;
+  if (d.info) {
+    view.info = d.info;
+    if (view.pqTip !== d.info.tip.height) { view.pqTip = d.info.tip.height; loadPq(); timers.push(setTimeout(loadPq, 4000)); }
+  }
   if (d.mempool) view.mem = d.mempool;
   if (d.fees) view.fees = d.fees;
   if (d.projected) view.proj = d.projected;
@@ -85,15 +95,22 @@ function bindSearch(root) {
   });
 }
 
+function pqOf(b) {
+  if (b.pq) return { outputs: b.pq.outputs, spends: b.pq.spends };
+  const m = view.pq && view.pq[b.height];
+  return m ? { outputs: m[0], spends: m[1] } : null;
+}
+
 function tile(kind, b, i) {
+  const pq = kind === 'conf' ? pqOf(b) : null;
   const h = hueOf(b.medianFee || 0), f = fillPct(b.fill);
   const head = kind === 'proj' ? (i === 0 ? T('NEXT') : '+' + i) : '#' + num(b.height);
   const when = kind === 'proj' ? '~' + dur((i + 1) * 60) : ago(b.time) + ' ' + T('ago');
   const range = b.feeRange ? `${rate(b.feeRange[0])} - ${rate(b.feeRange[1])}` : '-';
   const tag = kind === 'conf' ? 'a' : kind === 'proj' ? 'button' : 'article';
   const attrs = kind === 'conf' ? ` href="/block/${esc(b.hash)}"` : kind === 'proj' ? ` type="button" data-sel="${i}"` : '';
-  return `<${tag} class="tile ${kind}${kind === 'proj' && i === view.sel ? ' sel' : ''}"${attrs} data-h="${h}" data-f="${f}%" aria-label="${esc(kind === 'proj' ? T('projected block') + ' ' + (i + 1) : T('block') + ' ' + b.height)}">
-    <header><b>${esc(head)}</b><span>${esc(when)}</span></header>
+  return `<${tag} class="tile ${kind}${pq ? ' pq' : ''}${kind === 'proj' && i === view.sel ? ' sel' : ''}"${attrs} data-h="${h}" data-f="${f}%" aria-label="${esc(kind === 'proj' ? T('projected block') + ' ' + (i + 1) : T('block') + ' ' + b.height)}">
+    <header><b>${esc(head)}</b>${pq ? `<i class="pqchip" title="${esc(T('post-quantum payments in this block'))}">PQ ${num(pq.spends || pq.outputs)}</i>` : ''}<span>${esc(when)}</span></header>
     <div class="tank" aria-hidden="true"><i></i><em>${f.toFixed(f < 10 ? 1 : 0)}%</em></div>
     <div class="med">~${rate(b.medianFee || 0)}<small> l/vB</small></div>
     <dl><dt>${esc(T('range'))}</dt><dd>${range}</dd><dt>${esc(T('txs'))}</dt><dd>${num(b.nTx)}</dd><dt>${esc(T('fees'))}</dt><dd>${coins(b.totalFees)}</dd>${kind === 'conf' ? `<dt>${esc(T('size'))}</dt><dd>${wbytes(b.size)}</dd>` : `<dt>${esc(T('weight'))}</dt><dd>${(b.weight / 1000).toFixed(0)}k</dd>`}</dl>

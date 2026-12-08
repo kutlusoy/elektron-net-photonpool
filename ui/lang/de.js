@@ -142,7 +142,6 @@ I18n.add('de', 'Deutsch', {
  "of": "von",
  "older blocks are pruned (mandatory on Elektron Net, the last {n} blocks are kept)": "ältere Blöcke werden beschnitten (verpflichtend bei Elektron Net, die letzten {n} Blöcke bleiben)",
  "out": "aus",
- "outline: 8k WU or more": "Umriss: ab 8k WU",
  "output": "Ausgang",
  "outputs": "Ausgänge",
  "pending": "ausstehend",
@@ -232,5 +231,9 @@ I18n.add('de', 'Deutsch', {
  "MINER": "MINER",
  "OPS": "OPS",
  "the address index is switched off": "der Adressindex ist abgeschaltet",
- "not a valid address of this network": "keine gültige Adresse dieses Netzes"
+ "not a valid address of this network": "keine gültige Adresse dieses Netzes",
+ "gold outline: 8k WU or more, the size of a PQ payment": "goldener Umriss: ab 8k WU, die Größe einer PQ-Zahlung",
+ "post-quantum payments in this block": "Post-Quantum-Zahlungen in diesem Block",
+ "PQ by output script": "PQ per Ausgangsskript",
+ "PQ by signature shape": "PQ per Signaturform"
 });

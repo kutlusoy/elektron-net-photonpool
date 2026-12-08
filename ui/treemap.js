@@ -50,7 +50,7 @@ window.Treemap = (() => {
       g.fillStyle = `hsl(${hue} 100% 46% / .85)`;
       g.fillRect(r.x + .5, r.y + .5, Math.max(0, r.w - 1), Math.max(0, r.h - 1));
       if (r.it.a >= HEAVY && r.w > 4 && r.h > 4) {
-        g.strokeStyle = '#fff';
+        g.strokeStyle = '#ffc94d';
         g.lineWidth = 1.5;
         g.strokeRect(r.x + 1.5, r.y + 1.5, Math.max(0, r.w - 3), Math.max(0, r.h - 3));
       }
