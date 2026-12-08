@@ -45,6 +45,7 @@ pub struct Store {
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS blocks(height INTEGER PRIMARY KEY, hash TEXT NOT NULL, time INTEGER NOT NULL, size INTEGER, weight INTEGER, ntx INTEGER, fees INTEGER, subsidy INTEGER,
   median REAL, low REAL, high REAL, tag TEXT, difficulty REAL, pq_out INTEGER, pq_spends INTEGER, indexed INTEGER NOT NULL, cb_addr TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS stale(hash TEXT PRIMARY KEY, height INTEGER NOT NULL, time INTEGER NOT NULL, ntx INTEGER, fees INTEGER, tag TEXT, cb_addr TEXT, seen INTEGER NOT NULL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS pool_attr(hash TEXT PRIMARY KEY, name TEXT NOT NULL, time INTEGER NOT NULL) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS blocks_t ON blocks(time);
 CREATE TABLE IF NOT EXISTS mempool_stats(time INTEGER PRIMARY KEY, count INTEGER NOT NULL, vsize INTEGER NOT NULL, fees INTEGER NOT NULL);
@@ -118,6 +119,7 @@ impl Store {
     pub fn delete_from(&self, height: u32) -> Result<()> {
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
+        tx.execute("INSERT OR REPLACE INTO stale(hash, height, time, ntx, fees, tag, cb_addr, seen) SELECT hash, height, time, ntx, fees, tag, cb_addr, CAST(strftime('%s', 'now') AS INTEGER) FROM blocks WHERE height >= ?", [height])?;
         for t in ["blocks", "txs", "outs", "ins", "addr_tx"] {
             tx.execute(&format!("DELETE FROM {t} WHERE height >= ?"), [height])?;
         }
@@ -283,6 +285,20 @@ impl Store {
         Ok((total, rows))
     }
 
+    /// The blocks a reorg replaced, newest first.
+    pub fn stale(&self, limit: i64) -> Result<Vec<Value>> {
+        let db = self.db.lock().unwrap();
+        let mut q = db.prepare_cached("SELECT hash, height, time, ntx, fees, tag, cb_addr, seen FROM stale ORDER BY seen DESC, height DESC LIMIT ?")?;
+        let rows = q
+            .query_map([limit], |r| {
+                let (hash, tag, addr): (String, Option<String>, Option<String>) = (r.get(0)?, r.get(5)?, r.get(6)?);
+                let (height, time, ntx, fees, seen): (i64, i64, Option<i64>, Option<i64>, i64) = (r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(7)?);
+                Ok(json!({"hash": hash, "height": height, "time": time, "nTx": ntx, "totalFees": fees, "tag": tag.unwrap_or_default(), "address": addr.unwrap_or_default(), "replacedAt": seen}))
+            })?
+            .collect::<std::result::Result<_, _>>()?;
+        Ok(rows)
+    }
+
     /// Remembers which pool a block hash was attributed to (kept by hash, so a reorg cannot move it to another block).
     pub fn set_pool(&self, hash: &str, name: &str, now: i64) -> Result<()> {
         self.db.lock().unwrap().execute("INSERT OR REPLACE INTO pool_attr(hash, name, time) VALUES(?, ?, ?)", params![hash, name, now])?;
@@ -364,6 +380,9 @@ mod tests {
         let (_, m) = s.miners(0).unwrap();
         assert!(m.iter().all(|r| r["key"] != "Elektron PPLNS Pool"));
         assert_eq!(s.pools(10).unwrap().len(), 2);
+        let st = s.stale(10).unwrap();
+        assert_eq!(st.len(), 3);
+        assert!(st.iter().any(|b| b["hash"] == "h1" && b["height"] == 1));
     }
 
     #[test]

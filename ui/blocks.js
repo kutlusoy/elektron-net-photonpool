@@ -104,18 +104,20 @@ Views.block = (() => {
     ].join('')}</div></section>`;
   }
 
+  const staleBox = () => (b.stale ? `<section class="xb xw stale">${h2('REPLACED BLOCK')}<div><p class="warn">${esc(T('This block is not part of the best chain any more: another block at this height won. Its transactions return to the mempool unless the winning chain contains them too.'))}</p><p><a href="/block/${esc(b.height)}">${esc(T('block of the best chain at this height'))} &gt;</a></p></div></section>` : '');
+
   function boxes() {
     if (b.pruned && !b.fromHistory) {
-      $('#b-boxes').innerHTML = `<section class="xb">${h2('PRUNED')}<div><p class="warn">${esc(T('The node has pruned this block (Elektron Net keeps only the most recent blocks, mandatory). The header below is still known.'))}</p></div></section>` + headerBox();
+      $('#b-boxes').innerHTML = staleBox() + `<section class="xb">${h2('PRUNED')}<div><p class="warn">${esc(T('The node has pruned this block (Elektron Net keeps only the most recent blocks, mandatory). The header below is still known.'))}</p></div></section>` + headerBox();
       return;
     }
-    const note = b.fromHistory ? `<section class="xb xw">${h2('PRUNED')}<div><p class="warn">${esc(T('The node has pruned the transactions of this block. The figures below come from the explorer history.'))}</p></div></section>` : '';
+    const note = staleBox() + (b.fromHistory ? `<section class="xb xw">${h2('PRUNED')}<div><p class="warn">${esc(T('The node has pruned the transactions of this block. The figures below come from the explorer history.'))}</p></div></section>` : '');
     const age = Date.now() / 1000 - b.time;
     const tileData = { ...b, fill: b.fill || 0, medianFee: b.medianFee || 0, feeRange: b.feeRange || [0, 0] };
     const reward = b.subsidy == null ? null : b.subsidy + (b.totalFees || 0);
     $('#b-boxes').innerHTML = note + `<div class="xb tilebox" aria-label="${esc(T('Block fill'))}">${tile('conf', tileData, 0)}</div>
       <section class="xb" aria-label="${esc(T('Summary'))}">${h2('SUMMARY')}<div>${[
-        kv(T('mined'), stamp(b.time)), kv(T('age'), dur(age) + ' ' + T('ago')), kv(T('median time'), stamp(b.medianTime)), kv(T('confirmations'), num(b.confirmations), b.confirmations >= 6 ? 'ok' : 'warn'),
+        kv(T('mined'), stamp(b.time)), kv(T('age'), T('{t} ago', { t: dur(age) })), kv(T('median time'), stamp(b.medianTime)), kv(T('confirmations'), num(b.confirmations), b.confirmations >= 6 ? 'ok' : 'warn'),
         kv(T('transactions'), num(b.nTx)), kv(T('size'), b.size == null ? '-' : wbytes(b.size)), kv(T('weight'), b.weight == null ? '-' : num(b.weight) + ' WU'),
       ].join('')}${meter(b.fill || 0, 24)}${kv(T('fill'), b.fill == null ? '-' : pct(b.fill))}</div></section>
       <section class="xb" aria-label="${esc(T('Mining'))}">${h2('MINING')}<div>${[
@@ -231,7 +233,7 @@ Views.tx = (() => {
       t.feeRate == null ? '' : kv(T('fee rate'), `<span class="chip" data-h="${hueOf(t.feeRate)}">${rate(t.feeRate)} l/vB</span>`),
       kv(T('version'), esc(t.version)), kv('locktime', num(t.locktime)), kv(T('witness id'), `<span class="hash">${esc(t.wtxid)}</span>`),
     ].join('')}</div></section>` + (m ? `<section class="xb" aria-label="Mempool">${h2('MEMPOOL')}<div>${[
-      kv(T('first seen'), stamp(m.firstSeen) + ' (' + dur(Date.now() / 1000 - m.firstSeen) + ' ' + T('ago') + ')'), kv(T('replaceable (RBF)'), m.replaceable ? T('yes') : T('no'), m.replaceable ? 'warn' : ''),
+      kv(T('first seen'), stamp(m.firstSeen) + ' (' + T('{t} ago', { t: dur(Date.now() / 1000 - m.firstSeen) }) + ')'), kv(T('replaceable (RBF)'), m.replaceable ? T('yes') : T('no'), m.replaceable ? 'warn' : ''),
       kv(T('ancestors'), `${num(m.ancestors.count)} (${num(m.ancestors.size)} vB)`), kv(T('descendants'), `${num(m.descendants.count)} (${num(m.descendants.size)} vB)`),
     ].join('')}<p class="dim">${esc(T('depends on'))}</p>${rel(m.depends)}<p class="dim">${esc(T('spent by'))}</p>${rel(m.spentBy)}</div></section>` : '') + (t.pq ? pqBox(t.pq, t.flags) : '');
     paint($('#t-boxes'));
@@ -408,15 +410,31 @@ Views.blocks = (() => {
   const TEMPLATE = () => `<div class="statusline" id="statusline" role="status" aria-live="off"></div>
     <main class="ex">
       ${Ex.searchHtml()}
+      <section class="xb xw" id="l-forks" aria-label="${esc(T('Forks'))}" hidden></section>
       <section class="xb xw" aria-label="${esc(T('Blocks'))}">${h2('BLOCKS', 'newest first', '')}<div id="l-body"></div><div class="more"><button type="button" id="l-more">${esc(T('LOAD OLDER'))}</button></div></section>
     </main>`;
 
   function render() {
     const rows = list.map((b) => {
-      const cells = [num(b.height), ago(b.time) + ' ' + T('ago'), stamp(b.time), num(b.nTx), wbytes(b.size), pct(b.fill), coins(b.totalFees), rate(b.medianFee) + ' l/vB', `${rate(b.feeRange[0])} - ${rate(b.feeRange[1])}`, coins(b.subsidy + b.totalFees)];
+      const cells = [num(b.height), T('{t} ago', { t: ago(b.time) }), stamp(b.time), num(b.nTx), wbytes(b.size), pct(b.fill), coins(b.totalFees), rate(b.medianFee) + ' l/vB', `${rate(b.feeRange[0])} - ${rate(b.feeRange[1])}`, coins(b.subsidy + b.totalFees)];
       return `<tr>${cells.map((c, n) => `<td data-label="${esc(T(cols[n]))}">${n === 0 ? `<a href="/block/${esc(b.hash)}">${esc(c)}</a>` : esc(c)}</td>`).join('')}</tr>`;
     }).join('');
     $('#l-body').innerHTML = `<table class="xt"><thead><tr>${cols.map((c) => `<th>${esc(T(c))}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
+  }
+
+  async function forks() {
+    let d;
+    try { d = await get('/chaintips'); } catch (_) { return; }
+    const el = $('#l-forks');
+    if (!el || (!d.tips.length && !d.stale.length)) return;
+    const status = { 'valid-fork': T('valid fork'), 'valid-headers': T('headers only'), 'headers-only': T('headers only'), invalid: T('invalid') };
+    const tipRows = d.tips.map((t) => `<tr><td data-label="${esc(T('height'))}">${num(t.height)}</td><td data-label="${esc(T('forked at'))}">${num(t.forkHeight)}</td><td data-label="${esc(T('length'))}">${num(t.branchLen)}</td><td data-label="${esc(T('status'))}">${esc(status[t.status] || t.status)}</td><td data-label="${esc(T('block'))}"><a href="/block/${esc(t.hash)}">${esc(short(t.hash, 10, 6))}</a></td></tr>`).join('');
+    const onTip = new Set(d.tips.map((t) => t.hash));
+    const staleRows = d.stale.filter((b) => !onTip.has(b.hash)).slice(0, 20).map((b) => `<tr><td data-label="${esc(T('height'))}">${num(b.height)}</td><td data-label="${esc(T('replaced'))}">${esc(T('{t} ago', { t: ago(b.replacedAt) }))}</td><td data-label="${esc(T('txs'))}">${num(b.nTx || 0)}</td><td data-label="${esc(T('miner'))}">${esc(b.tag || short(b.address, 10, 6) || '-')}</td><td data-label="${esc(T('block'))}"><a href="/block/${esc(b.hash)}">${esc(short(b.hash, 10, 6))}</a></td></tr>`).join('');
+    el.hidden = false;
+    el.innerHTML = h2('FORKS', 'branches next to the best chain and replaced blocks') +
+      (tipRows ? `<table class="xt"><thead><tr>${['height', 'forked at', 'length', 'status', 'block'].map((c) => `<th>${esc(T(c))}</th>`).join('')}</tr></thead><tbody>${tipRows}</tbody></table>` : '') +
+      (staleRows ? `<table class="xt"><thead><tr>${['height', 'replaced', 'txs', 'miner', 'block'].map((c) => `<th>${esc(T(c))}</th>`).join('')}</tr></thead><tbody>${staleRows}</tbody></table>` : '');
   }
 
   async function more() {
@@ -438,7 +456,7 @@ Views.blocks = (() => {
     root.innerHTML = TEMPLATE();
     Ex.bindSearch(root);
     $('#l-more').addEventListener('click', more);
-    Modules.ready.then(() => { const i = Modules.info || {}; $('#statusline').innerHTML = `<span>${esc(T('net'))} <b>${esc(i.network || '')}</b></span><span>${esc(T('height'))} <b>${num(i.tip ? i.tip.height : 0)}</b></span>`; more(); });
+    Modules.ready.then(() => { const i = Modules.info || {}; $('#statusline').innerHTML = `<span>${esc(T('net'))} <b>${esc(i.network || '')}</b></span><span>${esc(T('height'))} <b>${num(i.tip ? i.tip.height : 0)}</b></span>`; more(); forks(); });
   }
   function unmount() { offs.splice(0).forEach((f) => f()); }
   return { mount, unmount };

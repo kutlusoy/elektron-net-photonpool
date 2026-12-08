@@ -38,6 +38,15 @@ async function get(path) {
 }
 
 // blocks with post-quantum activity, for the gold marks on the strip; asked again shortly after a new tip because the index may not have the block yet
+function loadForks() {
+  get('/chaintips').then((d) => {
+    const set = new Set(d.stale.map((b) => b.height));
+    for (const t of d.tips) for (let h = t.forkHeight + 1; h <= t.height; h++) set.add(h);
+    view.forks = set;
+    renderStrip();
+  }).catch(() => { /* marks are optional */ });
+}
+
 function loadPq() {
   const h = view.info && view.info.tip.height;
   if (h == null) return;
@@ -47,7 +56,7 @@ function loadPq() {
 function apply(d) {
   if (d.info) {
     view.info = d.info;
-    if (view.pqTip !== d.info.tip.height) { view.pqTip = d.info.tip.height; loadPq(); timers.push(setTimeout(loadPq, 4000)); }
+    if (view.pqTip !== d.info.tip.height) { view.pqTip = d.info.tip.height; loadPq(); loadForks(); timers.push(setTimeout(loadPq, 4000)); }
   }
   if (d.mempool) view.mem = d.mempool;
   if (d.fees) view.fees = d.fees;
@@ -112,12 +121,12 @@ function tile(kind, b, i) {
   const fresh = kind === 'conf' && view.found && b.height === view.found.h ? foundDelay() : null;
   const h = hueOf(b.medianFee || 0), f = fillPct(b.fill);
   const head = kind === 'proj' ? (i === 0 ? T('NEXT') : '+' + i) : '#' + num(b.height);
-  const when = kind === 'proj' ? '~' + dur((i + 1) * 60) : ago(b.time) + ' ' + T('ago');
+  const when = kind === 'proj' ? '~' + dur((i + 1) * 60) : T('{t} ago', { t: ago(b.time) });
   const range = b.feeRange ? `${rate(b.feeRange[0])} - ${rate(b.feeRange[1])}` : '-';
   const tag = kind === 'conf' ? 'a' : kind === 'proj' ? 'button' : 'article';
   const attrs = kind === 'conf' ? ` href="/block/${esc(b.hash)}"` : kind === 'proj' ? ` type="button" data-sel="${i}"` : '';
   return `<${tag} class="tile ${kind}${pq ? ' pq' : ''}${fresh ? ' arrive' : ''}${kind === 'proj' && i === view.sel ? ' sel' : ''}"${attrs} data-h="${h}" data-f="${f}%"${fresh ? ` data-d="${fresh}"` : ''} aria-label="${esc(kind === 'proj' ? T('projected block') + ' ' + (i + 1) : T('block') + ' ' + b.height)}">
-    <header><b>${esc(head)}</b>${pq ? `<i class="pqchip" title="${esc(T('post-quantum payments in this block'))}">PQ ${num(pq.spends || pq.outputs)}</i>` : ''}<span>${esc(when)}</span></header>
+    <header><b>${esc(head)}</b>${kind === 'conf' && view.forks && view.forks.has(b.height) ? `<i class="forkchip" title="${esc(T('a block at this height was replaced by a reorg'))}">FORK</i>` : ''}${pq ? `<i class="pqchip" title="${esc(T('post-quantum payments in this block'))}">PQ ${num(pq.spends || pq.outputs)}</i>` : ''}<span>${esc(when)}</span></header>
     <div class="tank" aria-hidden="true"><i></i><em>${f.toFixed(f < 10 ? 1 : 0)}%</em></div>
     <div class="med">~${rate(b.medianFee || 0)}<small> l/vB</small></div>
     <dl><dt>${esc(T('range'))}</dt><dd>${range}</dd><dt>${esc(T('txs'))}</dt><dd>${num(b.nTx)}</dd><dt>${esc(T('fees'))}</dt><dd>${coins(b.totalFees)}</dd>${kind === 'conf' ? `<dt>${esc(T('size'))}</dt><dd>${wbytes(b.size)}</dd>${b.pool ? `<dt>${esc(T('pool'))}</dt><dd class="poolname" title="${esc(b.pool)}">${esc(b.pool)}</dd>` : ''}` : `<dt>${esc(T('weight'))}</dt><dd>${(b.weight / 1000).toFixed(0)}k</dd>`}</dl>

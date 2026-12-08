@@ -55,6 +55,7 @@ pub fn routes(chain: Arc<Chain>) -> Router {
         .route("/explorer/v1/graphs", get(|State(c): State<Arc<Chain>>, Query(q): Query<HashMap<String, String>>| async move { reply(c.graphs(q.get("range").map(String::as_str).unwrap_or("1d")).await) }))
         .route("/explorer/v1/graphs/mempool", get(|State(c): State<Arc<Chain>>, Query(q): Query<HashMap<String, String>>| async move { reply(c.mempool_graph(q.get("range").map(String::as_str).unwrap_or("1d")).await) }))
         .route("/explorer/v1/mining", get(|State(c): State<Arc<Chain>>, Query(q): Query<HashMap<String, String>>| async move { reply(c.mining(q.get("range").map(String::as_str).unwrap_or("1d")).await) }))
+        .route("/explorer/v1/chaintips", get(|State(c): State<Arc<Chain>>| async move { Json(c.chain_tips().await) }))
         .route("/explorer/v1/pq/blocks", get(|State(c): State<Arc<Chain>>, Query(q): Query<HashMap<String, String>>| async move {
             let from = q.get("from").and_then(|s| s.parse().ok()).unwrap_or_else(|| c.snapshot().c.tip.height.saturating_sub(60));
             Json(c.pq_blocks(from).await)

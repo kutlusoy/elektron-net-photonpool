@@ -123,5 +123,10 @@ Mempool explorer, block and transaction animations
 - A newly found block materializes on the strip with a glitch and a light flash and the tip column pulses; the animation resumes at the elapsed time when the strip re-renders. The pane of the projected block no longer keeps the old transactions after a block was mined.
 - The treemap of the projected block animates changes: new transactions fade in with a neon glow, kept ones glide to their new place, mined or replaced ones dissolve, a scan line crosses the block once, and the first drawing builds up cell by cell. Identical content or a resize only repaints. All of it stops with `prefers-reduced-motion`.
 
+Mempool explorer, forks and replaced blocks
+- A reorg now keeps the replaced blocks: their key figures go to the `stale` table of the store before the rows are removed. New `GET /explorer/v1/chaintips` returns the branches the node knows (`getchaintips`, status, length, fork height) and the replaced blocks of the history.
+- The block page marks a block that is not on the best chain (`stale` in `block/<id>`, confirmations below 0) with a REPLACED BLOCK box and a link to the winning block at that height. The page `/blocks` lists forks and replaced blocks, the dashboard strip marks a confirmed block whose height saw a replacement with a FORK chip.
+- German time spans read "vor 4m" (translation key `{t} ago`).
+
 Known limits
 - No real ASIC hardware test yet (first one: Bitaxe, see `doc-elektron/guideline-release-and-bitaxe-test.md`), Stratum V2 not implemented, no mainnet-scale benchmark, Docker images not yet built in CI.

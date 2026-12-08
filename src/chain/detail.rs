@@ -251,7 +251,7 @@ impl Chain {
         if let Some(k) = kept {
             let w = k["weight"].as_u64();
             return Ok(json!({
-                "pruned": true, "fromHistory": true, "pool": self.pools.name_of(hash_str(&h)), "hash": h["hash"], "height": h["height"], "prev": h["previousblockhash"], "next": h["nextblockhash"], "time": h["time"], "medianTime": h["mediantime"],
+                "pruned": true, "fromHistory": true, "stale": h["confirmations"].as_i64().map(|c| c < 0), "pool": self.pools.name_of(hash_str(&h)), "hash": h["hash"], "height": h["height"], "prev": h["previousblockhash"], "next": h["nextblockhash"], "time": h["time"], "medianTime": h["mediantime"],
                 "version": h["version"], "versionHex": h["versionHex"], "bits": h["bits"], "nonce": h["nonce"], "difficulty": h["difficulty"], "merkleRoot": h["merkleroot"],
                 "confirmations": h["confirmations"], "nTx": k["nTx"], "size": k["size"], "weight": k["weight"], "fill": w.map(|w| w as f64 / (super::model::BLOCK_WEIGHT + 8_000) as f64),
                 "totalFees": k["totalFees"], "subsidy": k["subsidy"], "avgFee": Value::Null, "medianFee": k["medianFee"], "feeRange": k["feeRange"],
@@ -260,7 +260,7 @@ impl Chain {
             }));
         }
         Ok(json!({
-            "pruned": data.is_none(), "pool": self.pools.name_of(hash_str(&h)), "hash": h["hash"], "height": h["height"], "prev": h["previousblockhash"], "next": h["nextblockhash"], "time": h["time"], "medianTime": h["mediantime"],
+            "pruned": data.is_none(), "stale": h["confirmations"].as_i64().map(|c| c < 0), "pool": self.pools.name_of(hash_str(&h)), "hash": h["hash"], "height": h["height"], "prev": h["previousblockhash"], "next": h["nextblockhash"], "time": h["time"], "medianTime": h["mediantime"],
             "version": h["version"], "versionHex": h["versionHex"], "bits": h["bits"], "nonce": h["nonce"], "difficulty": h["difficulty"], "merkleRoot": h["merkleroot"],
             "confirmations": h["confirmations"], "nTx": h["nTx"],
             "size": stats.as_ref().and_then(|s| s["total_size"].as_u64()), "strippedSize": data.as_ref().map(|d| d["strippedsize"].clone()),
@@ -427,6 +427,23 @@ impl Chain {
     }
 
     /// PQ activity of the newest blocks, `{height: [outputs, spends]}`, for the marks on the blocks strip.
+    /// Branches the node knows besides the active chain, and the blocks the history saw replaced.
+    pub async fn chain_tips(&self) -> Value {
+        let mut forks: Vec<Value> = self.rpc("getchaintips", json!([])).await.ok().and_then(|v| v.as_array().cloned()).unwrap_or_default();
+        forks.retain(|t| t["status"] != "active" && t["branchlen"].as_u64().unwrap_or(0) > 0);
+        forks.sort_by_key(|t| std::cmp::Reverse(t["height"].as_u64().unwrap_or(0)));
+        forks.truncate(12);
+        let mut tips = Vec::new();
+        for t in forks {
+            let (height, len) = (t["height"].as_u64().unwrap_or(0), t["branchlen"].as_u64().unwrap_or(0));
+            let hdr = self.rpc("getblockheader", json!([t["hash"], true])).await.ok();
+            tips.push(json!({"hash": t["hash"], "height": height, "branchLen": len, "forkHeight": height.saturating_sub(len), "status": t["status"],
+                "time": hdr.as_ref().map(|h| h["time"].clone()), "nTx": hdr.as_ref().map(|h| h["nTx"].clone())}));
+        }
+        let stale = if self.store.is_some() { self.store_call(|s| s.stale(50)).await.unwrap_or_default() } else { Vec::new() };
+        json!({"tips": tips, "stale": stale})
+    }
+
     pub async fn pq_blocks(&self, from: u32) -> Value {
         let rows = self.store_call(move |s| s.pq_blocks(from)).await.unwrap_or_default();
         Value::Object(rows.into_iter().map(|(h, o, sp)| (h.to_string(), json!([o, sp]))).collect())

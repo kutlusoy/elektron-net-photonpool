@@ -95,7 +95,7 @@ In `both` mode the pool and the explorer run in one process with separate node c
 
 ### 3.4 Persistent store (from phase 2a)
 
-One SQLite file (`explorer.db`, `[explorer] db_path`, empty switches the store off) written only by the indexer task (`src/chain/indexer.rs`) and read by the API through the same connection (`src/chain/store.rs`, WAL mode, every call short on a blocking thread). Built so far: `blocks`, `mempool_stats`, `txs`, `outs`, `ins` and `addr_tx`. Also built: `pool_attr` (registry attribution, section 3.5). Planned: `replaced`. Content:
+One SQLite file (`explorer.db`, `[explorer] db_path`, empty switches the store off) written only by the indexer task (`src/chain/indexer.rs`) and read by the API through the same connection (`src/chain/store.rs`, WAL mode, every call short on a blocking thread). Built so far: `blocks`, `mempool_stats`, `txs`, `outs`, `ins` and `addr_tx`. Also built: `pool_attr` (registry attribution, section 3.5) and `stale` (blocks a reorg replaced: hash, height, time, tx count, fees, tag, coinbase address, time of the replacement; filled from `delete_from` before the rows go, kept forever). Content:
 
 | Table | Content | Retention |
 |---|---|---|
@@ -136,6 +136,7 @@ Namespace `/explorer/v1/`, JSON, mounted on the public listener and on the opera
 | `GET /explorer/v1/graphs?range=6h\|1d\|7d\|30d\|all` | per bucket (about 120, at least 60 s wide) from the block history: `{t, n, difficulty, weight, fees, txs, size, pqOutputs, pqSpends, first, last}`; the client derives hash rate (difficulty times 2^32 over the block interval), interval and fill |
 | `GET /explorer/v1/graphs/mempool?range=` | the minute samples of the mempool per bucket: `{t, count, vsize, fees, peak}` |
 | `GET /explorer/v1/mining?range=1d\|7d\|30d\|all` | `{total{blocks,first,last,difficulty,fees}, miners[{key,kind,blocks,fees,subsidy,lastHeight,address}]}`; a miner is the registry pool name when the block is attributed (`kind` `pool`), else the coinbase text (`tag`), else the address of the largest coinbase output (`address`) |
+| `GET /explorer/v1/chaintips` | `{tips[{hash,height,branchLen,forkHeight,status,time,nTx}], stale[{hash,height,time,nTx,totalFees,tag,address,replacedAt}]}`: the branches next to the active chain (`getchaintips`, at most 12) and the replaced blocks of the history (at most 50) |
 | `POST /api/v1/pool-registry/report` | body `{name, blockHash}` as in the registry protocol: 400 bad payload, 404 name not in the synced `pools.txt`, 503 pool names off, else `{attributed}`. The explorer calls `<registered url>/api/pool/identity/confirm?blockHash=` (5 s) and attributes only on `confirmed: true`; a block the node does not know yet is retried every 10 s for 30 minutes. Rate limited like the rest of the API |
 | `GET /explorer/v1/address/:addr/check` | compares the indexed balance with the node's UTXO set (`scantxoutset`): `{verdict: match \| older \| mismatch \| indexing \| behind, node{balance,nUtxo,height}, index{balance,nUtxo,from,to}, difference}`; scans run one at a time with a 2 s pause, results are cached for 60 s, a scan is cut off after 300 s |
 | `GET /explorer/v1/events` | Server-Sent Events: `tip`, `mempool` (count, vsize, fee summary), `blocks` (projected blocks changed) |
@@ -152,7 +153,7 @@ Planned endpoints (phases 2 to 4), all `GET` unless noted, paged lists use `?aft
 | `/explorer/v1/address/:addr`, `/address/:addr/txs`, `/address/:addr/utxos` | balance and history within the retained window |
 | `/explorer/v1/search?q=` | resolves a txid, block hash, height or address to a page |
 | `/explorer/v1/difficulty` | current epoch progress, estimated change and date, previous adjustments |
-| `/explorer/v1/chain` | supply (`gettxoutsetinfo`), subsidy, halving countdown, checkpoint snapshots, chain tips including stale blocks |
+| `/explorer/v1/chain` | supply (`gettxoutsetinfo`), subsidy, halving countdown, checkpoint snapshots |
 | `/explorer/v1/mining/pools`, `/mining/pool/:id`, `/mining/hashrate` | pool ranking and pages, hashrate and difficulty series |
 | `/explorer/v1/graphs/:name?range=` | series for every graph (section 5.3) |
 | `/explorer/v1/rbf`, `/rbf/recent` | replaced transaction trees |
@@ -336,7 +337,7 @@ Limits and consequences:
 
 ## 9. Phases
 
-Status of 2a: the dashboard with the blocks strip and the projector, the block page, the transaction page, the search, `/blocks`, the SQLite store with the block history and the backfill of the retained window are built. The address index and address page (planned for 2c) are built as well. Still open in 2a: the theme and unit switch. Of 2b the mining page, the graphs and the history survive-a-restart store are built; the registry names on blocks and in the miner ranking are built; pool pages, the difficulty and halving page and chain tips are open.
+Status of 2a: the dashboard with the blocks strip and the projector, the block page, the transaction page, the search, `/blocks`, the SQLite store with the block history and the backfill of the retained window are built. The address index and address page (planned for 2c) are built as well. Still open in 2a: the theme and unit switch. Of 2b the mining page, the graphs and the history survive-a-restart store are built; the registry names on blocks and in the miner ranking, chain tips and replaced blocks are built; pool pages, the difficulty and halving page and chain tips are open.
 
 | Phase | Content | Exit criterion |
 |---|---|---|

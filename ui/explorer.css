@@ -289,3 +289,7 @@ a.addr:hover, a.addr:focus-visible { text-decoration: underline dotted; }
 }
 @keyframes glitch { 0% { transform: translateX(-3px); text-shadow: 2px 0 var(--c2), -2px 0 var(--c1); } 50% { transform: translateX(3px); text-shadow: -2px 0 var(--c2), 2px 0 var(--c1); } 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .tile.arrive, .tile.arrive::before, .tipcol.hit, .tipcol.hit b { animation: none; } }
+
+.forkchip { font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .08em; color: var(--c2); border: 1px solid var(--c2); padding: 0 4px; white-space: nowrap; }
+.xb.stale { border-color: var(--c2); }
+.xb.stale h2 span { color: var(--c2); text-shadow: 0 0 10px var(--c2); }
