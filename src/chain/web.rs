@@ -50,6 +50,7 @@ pub fn routes(chain: Arc<Chain>) -> Router {
             let after = q.get("after").and_then(|s| s.split_once(':')).and_then(|(h, p)| Some((h.parse().ok()?, p.parse().ok()?)));
             reply(c.address_txs(&a, after).await)
         }))
+        .route("/explorer/v1/address/:addr/check", get(|State(c): State<Arc<Chain>>, Path(a): Path<String>| async move { reply(c.address_check(&a).await) }))
         .route("/explorer/v1/address/:addr/utxos", get(|State(c): State<Arc<Chain>>, Path(a): Path<String>| async move { reply(c.address_utxos(&a).await) }))
         .route("/explorer/v1/pq/blocks", get(|State(c): State<Arc<Chain>>, Query(q): Query<HashMap<String, String>>| async move {
             let from = q.get("from").and_then(|s| s.parse().ok()).unwrap_or_else(|| c.snapshot().c.tip.height.saturating_sub(60));

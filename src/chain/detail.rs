@@ -1,10 +1,11 @@
 //! Block, transaction and search lookups. Every call goes to the node, only the last few parsed blocks are kept.
 
 use super::{BlockInfo, Chain};
-use anyhow::Error;
+use anyhow::{anyhow, Error};
 use futures_util::future::join_all;
 use serde_json::{json, Value};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 const LEPTONS: f64 = 1e8;
 /// Transactions per page of a block.
@@ -19,6 +20,33 @@ pub const BLOCKS_PAGE: u32 = 15;
 /// History rows per page of an address and unspent outputs listed for one.
 pub const ADDR_PAGE: usize = 25;
 const UTXO_LIMIT: usize = 100;
+/// A checked address is not scanned again for this long; scans run one at a time with a pause between them (a scan reads the whole UTXO set).
+const SCAN_CACHE: Duration = Duration::from_secs(60);
+const SCAN_GAP: Duration = Duration::from_secs(2);
+const SCAN_TIMEOUT: Duration = Duration::from_secs(300);
+const SCAN_CACHE_MAX: usize = 64;
+
+#[derive(Default)]
+pub struct ScanState {
+    last: Option<Instant>,
+    cache: Vec<(String, Instant, Value)>,
+}
+
+/// How the index and the node's UTXO set relate for one address.
+fn scan_verdict(node: (i64, u64, u64), index: (i64, i64, Option<u32>), complete: bool) -> &'static str {
+    let ((node_balance, node_n, node_height), (index_balance, index_n, index_to)) = (node, index);
+    if index_to.map_or(true, |t| t as u64 != node_height) {
+        "behind"
+    } else if node_balance == index_balance && node_n as i64 == index_n {
+        "match"
+    } else if !complete {
+        "indexing"
+    } else if node_balance > index_balance {
+        "older"
+    } else {
+        "mismatch"
+    }
+}
 
 pub enum DetailError {
     Bad(&'static str),
@@ -351,6 +379,37 @@ impl Chain {
         Ok(v)
     }
 
+    /// Compares the indexed balance with the node's UTXO set (`scantxoutset`). The index only knows the retained blocks, so a node figure above the index
+    /// is normal for old outputs ("older"); a node figure below it is not ("mismatch").
+    pub async fn address_check(&self, addr: &str) -> Res<Value> {
+        let a = self.address_key(addr)?;
+        let mut st = self.scan.lock().await;
+        st.cache.retain(|(_, t, _)| t.elapsed() < SCAN_CACHE);
+        if let Some((_, _, v)) = st.cache.iter().find(|(k, _, _)| *k == a) {
+            return Ok(v.clone());
+        }
+        if let Some(l) = st.last {
+            tokio::time::sleep(SCAN_GAP.saturating_sub(l.elapsed())).await;
+        }
+        let key = a.clone();
+        let idx = self.store_call(move |s| s.address(&key)).await?;
+        let state = self.index_state();
+        let params = json!(["start", [format!("addr({a})")]]);
+        let res = tokio::time::timeout(SCAN_TIMEOUT, self.node.call("scantxoutset", params)).await.map_err(|_| DetailError::Node(anyhow!("scantxoutset timed out")))?;
+        st.last = Some(Instant::now());
+        let res = res?;
+        let node = (lep(&res["total_amount"]).unwrap_or(0), res["unspents"].as_array().map_or(0, |u| u.len() as u64), res["height"].as_u64().unwrap_or(0));
+        let index = (idx["balance"].as_i64().unwrap_or(0), idx["nUtxo"].as_i64().unwrap_or(0), state.high);
+        let verdict = scan_verdict(node, index, state.complete());
+        let v = json!({"verdict": verdict, "node": {"balance": node.0, "nUtxo": node.1, "height": node.2}, "index": {"balance": index.0, "nUtxo": index.1, "to": index.2, "from": state.low},
+                       "difference": node.0 - index.0});
+        if st.cache.len() >= SCAN_CACHE_MAX {
+            st.cache.remove(0);
+        }
+        st.cache.push((a, Instant::now(), v.clone()));
+        Ok(v)
+    }
+
     pub async fn address_txs(&self, addr: &str, after: Option<(u32, u32)>) -> Res<Value> {
         let a = self.address_key(addr)?;
         let (txs, more) = self.store_call(move |s| s.address_txs(&a, after, ADDR_PAGE)).await?;
@@ -539,6 +598,17 @@ mod tests {
         assert_eq!(v["inputs"][0]["witnessSizes"], json!([7856, 32]));
         // an ordinary transaction carries no PQ summary
         assert!(tx_json(&tx_pay())["pq"].is_null());
+    }
+
+    #[test]
+    fn the_scan_verdict_tells_old_outputs_from_a_wrong_index() {
+        // (balance, outputs, height) of the node against (balance, outputs, indexed up to) of the index
+        assert_eq!(scan_verdict((500, 2, 90), (500, 2, Some(90)), true), "match");
+        assert_eq!(scan_verdict((700, 3, 90), (500, 2, Some(90)), true), "older");
+        assert_eq!(scan_verdict((300, 1, 90), (500, 2, Some(90)), true), "mismatch");
+        assert_eq!(scan_verdict((700, 3, 90), (500, 2, Some(90)), false), "indexing");
+        assert_eq!(scan_verdict((500, 2, 91), (500, 2, Some(90)), true), "behind");
+        assert_eq!(scan_verdict((0, 0, 91), (0, 0, None), true), "behind");
     }
 
     #[test]
