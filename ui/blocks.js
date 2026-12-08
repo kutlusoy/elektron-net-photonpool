@@ -4,10 +4,11 @@ window.Views = window.Views || {};
 const { get, rate, vbytes, wbytes, dur, stamp, fillPct, hueOf, paint, kv, meter, tile } = window.Ex;
 const lnk = (href, text, cls) => `<a class="${cls || ''}" href="${esc(href)}">${esc(text)}</a>`;
 const elek = (l) => (l == null ? '-' : coins(l) + ' ELEK');
-const copyBtn = (text) => `<button type="button" class="cp" data-copy="${esc(text)}" aria-label="copy to clipboard">COPY</button>`;
+const copyBtn = (text) => `<button type="button" class="cp" data-copy="${esc(text)}" aria-label="${esc(T('copy to clipboard'))}">${esc(T('COPY'))}</button>`;
 const hashRow = (label, h, href) => `<div class="hrow"><span class="k">${esc(label)}</span><span class="hv">${href ? lnk(href, h) : esc(h)}</span>${copyBtn(h)}</div>`;
+const h2 = (title, sub, id) => `<h2><span>${esc(T(title))}</span>${sub ? `<em${id ? ` id="${id}"` : ''}>${esc(T(sub))}</em>` : id ? `<em id="${id}"></em>` : ''}</h2>`;
 
-// the page chrome (title bar) when a block or transaction page is the first view
+// the page chrome (title bar) when one of these pages is the first view
 function chrome() {
   const i = Modules.info;
   if (i) $('#pool-name').textContent = i.name;
@@ -31,41 +32,48 @@ function copyHandler(root, offs) {
         document.execCommand('copy');
         ta.remove();
       }
-      b.textContent = 'COPIED';
-    } catch (_) { b.textContent = 'FAILED'; }
-    setTimeout(() => { b.textContent = 'COPY'; }, 1200);
+      b.textContent = T('COPIED');
+    } catch (_) { b.textContent = T('FAILED'); }
+    setTimeout(() => { b.textContent = T('COPY'); }, 1200);
   };
   root.addEventListener('click', fn);
   offs.push(() => root.removeEventListener('click', fn));
 }
 
-const who = (o) => (o.address ? `<span class="addr">${esc(o.address)}</span>` : span('dim', o.type === 'nulldata' ? 'OP_RETURN, no address' : o.type ? esc(o.type) : 'no address'));
+const pqTag = () => `<em class="pqtag" title="${esc(T('post-quantum output (witness version 2, SLH-DSA)'))}">PQ</em>`;
+const who = (o) => (o.address ? `<span class="addr">${esc(o.address)}</span>${o.pq ? pqTag() : ''}` : span('dim', o.type === 'nulldata' ? T('OP_RETURN, no address') : o.type ? o.type : T('no address')));
 
 // a list that shows the first entries and keeps the rest one tap away
 function folded(items, max, label) {
   if (items.length <= max) return items.join('');
-  return items.slice(0, max).join('') + `<li class="more"><details><summary>${items.length - max} more ${label}</summary><ul>${items.slice(max).join('')}</ul></details></li>`;
+  return items.slice(0, max).join('') + `<li class="more"><details><summary>${esc(T('{n} more {what}', { n: items.length - max, what: label }))}</summary><ul>${items.slice(max).join('')}</ul></details></li>`;
 }
 
 function inputLi(i) {
-  if (i.coinbase) return '<li class="io cb"><span class="addr">COINBASE</span><span class="dim">newly generated coins</span></li>';
+  if (i.coinbase) return `<li class="io cb"><span class="addr">COINBASE</span><span class="dim">${esc(T('newly generated coins'))}</span></li>`;
   const from = i.txid ? `<a class="from" href="/tx/${esc(i.txid)}">${esc(short(i.txid, 8, 4))}:${esc(i.vout)}</a>` : '';
-  return `<li class="io">${who(i)}<span class="v">${i.value == null ? span('dim', 'unknown') : coins(i.value)}</span>${from}</li>`;
+  const wit = i.pq && i.witnessSizes ? `<span class="wit">${esc(T('witness'))} ${i.witnessSizes.map((n) => num(n) + ' B').join(' + ')}</span>` : '';
+  return `<li class="io">${who(i)}<span class="v">${i.value == null ? span('dim', T('unknown')) : coins(i.value)}</span>${from}${wit}</li>`;
 }
 function outputLi(o) {
-  const st = o.spent === true ? '<em class="st sp">SPENT</em>' : o.spent === false ? '<em class="st un">UNSPENT</em>' : '';
+  const st = o.spent === true ? `<em class="st sp">${esc(T('SPENT'))}</em>` : o.spent === false ? `<em class="st un">${esc(T('UNSPENT'))}</em>` : '';
   return `<li class="io">${who(o)}<span class="v">${o.value == null ? '-' : coins(o.value)}</span>${st}</li>`;
 }
-const flow = (t, max) => `<div class="flow"><ul class="ins">${folded(t.inputs.map(inputLi), max, 'inputs')}</ul><div class="arrow" aria-hidden="true">&rarr;</div><ul class="outs">${folded(t.outputs.map(outputLi), max, 'outputs')}</ul></div>`;
+const flow = (t, max) => `<div class="flow"><ul class="ins">${folded(t.inputs.map(inputLi), max, T('inputs'))}</ul><div class="arrow" aria-hidden="true">&rarr;</div><ul class="outs">${folded(t.outputs.map(outputLi), max, T('outputs'))}</ul></div>`;
 
 function txCard(t, hint) {
   const href = `/tx/${t.txid}` + (hint ? `?block=${hint}` : '');
   const chip = t.feeRate == null ? '' : `<span class="chip" data-h="${hueOf(t.feeRate)}">${rate(t.feeRate)} l/vB</span>`;
+  const pq = t.pq ? pqTag() : '';
   const meta = t.coinbase
-    ? `<span>coinbase</span><span>${num(t.vsize)} vB</span><span>${coins(t.totalOut)} ELEK out</span>`
-    : `<span>fee ${t.fee == null ? '-' : coins(t.fee)}</span><span>${num(t.vsize)} vB</span><span>${t.inputs.length} in, ${t.outputs.length} out</span><span>${coins(t.totalOut)} ELEK out</span>`;
-  return `<article class="txc"><header>${lnk(href, t.txid, 'txid')}${chip}</header><div class="meta">${meta}</div>${flow(t, 8)}</article>`;
+    ? `<span>coinbase</span><span>${num(t.vsize)} vB</span><span>${coins(t.totalOut)} ELEK ${esc(T('out'))}</span>`
+    : `<span>${esc(T('fee'))} ${t.fee == null ? '-' : coins(t.fee)}</span><span>${num(t.vsize)} vB</span><span>${t.inputs.length} ${esc(T('in'))}, ${t.outputs.length} ${esc(T('out'))}</span><span>${coins(t.totalOut)} ELEK ${esc(T('out'))}</span>${t.pq && t.pq.witnessBytes ? `<span class="pqm">${esc(T('PQ witness'))} ${wbytes(t.pq.witnessBytes)}</span>` : ''}`;
+  return `<article class="txc"><header>${lnk(href, t.txid, 'txid')}${pq}${chip}</header><div class="meta">${meta}</div>${flow(t, 8)}</article>`;
 }
+
+const pqBox = (pq, flags) => `<section class="xb" aria-label="${esc(T('Post-quantum'))}"><h2><span>${esc(T('POST-QUANTUM'))}</span><em>EIP-2</em></h2><div>${[
+  kv(T('PQ outputs created'), num(pq.outputs)), kv(T('PQ outputs spent'), num(pq.spends)), pq.witnessBytes ? kv(T('PQ witness data'), wbytes(pq.witnessBytes)) : '',
+].join('')}${(flags || []).includes('pq-spend-before-activation') ? `<p class="warn">${esc(T('This transaction spends a post-quantum output before the activation. The node treats such a spend as nonstandard, so it is not relayed; a miner can still include it.'))}</p>` : ''}</div></section>`;
 
 /* ---------- block ---------- */
 Views.block = (() => {
@@ -77,52 +85,51 @@ Views.block = (() => {
       ${Ex.searchHtml()}
       <div id="b-head"></div>
       <div class="xg" id="b-boxes"></div>
-      <section class="xb xw" id="b-cb" hidden aria-label="Coinbase"><h2><span>COINBASE</span><em>who is paid for this block</em></h2><div id="b-cbbody"></div></section>
-      <section class="xb xw" id="b-txsec" hidden aria-label="Transactions"><h2><span>TRANSACTIONS</span><em id="b-count"></em></h2><div id="b-txs"></div><div class="more"><button type="button" id="b-more" hidden>LOAD MORE</button></div></section>
+      <section class="xb xw" id="b-cb" hidden aria-label="Coinbase">${h2('COINBASE', 'who is paid for this block')}<div id="b-cbbody"></div></section>
+      <section class="xb xw" id="b-txsec" hidden aria-label="${esc(T('Transactions'))}">${h2('TRANSACTIONS', '', 'b-count')}<div id="b-txs"></div><div class="more"><button type="button" id="b-more" hidden>${esc(T('LOAD MORE'))}</button></div></section>
     </main>`;
 
   function head() {
-    const prev = b.height > 0 && b.prev ? lnk('/block/' + b.prev, '< PREV', 'nav') : '<span class="nav off">&lt; PREV</span>';
-    const next = b.next ? lnk('/block/' + b.next, 'NEXT >', 'nav') : '<span class="nav off">NEXT &gt;</span>';
-    $('#b-head').innerHTML = `<h1 class="xh"><span>BLOCK</span> <b>#${num(b.height)}</b><nav class="pn" aria-label="Neighbour blocks">${prev}${next}</nav></h1>${hashRow('hash', b.hash)}`;
+    const prev = b.height > 0 && b.prev ? lnk('/block/' + b.prev, '< ' + T('PREV'), 'nav') : `<span class="nav off">&lt; ${esc(T('PREV'))}</span>`;
+    const next = b.next ? lnk('/block/' + b.next, T('NEXT') + ' >', 'nav') : `<span class="nav off">${esc(T('NEXT'))} &gt;</span>`;
+    $('#b-head').innerHTML = `<h1 class="xh"><span>${esc(T('BLOCK'))}</span> <b>#${num(b.height)}</b><nav class="pn" aria-label="${esc(T('Neighbour blocks'))}">${prev}${next}</nav></h1>${hashRow(T('hash'), b.hash)}`;
+  }
+
+  function headerBox() {
+    return `<section class="xb" aria-label="${esc(T('Header'))}">${h2('HEADER')}<div>${[
+      kv(T('difficulty'), fmtDiff(b.difficulty)), kv('bits', esc(b.bits)), kv('nonce', num(b.nonce)), kv(T('version'), esc(b.versionHex || b.version)),
+      kv(T('merkle root'), `<span class="hash">${esc(b.merkleRoot)}</span>`),
+      kv(T('previous'), b.prev && b.height > 0 ? `<span class="hash">${lnk('/block/' + b.prev, b.prev)}</span>` : '-'),
+      kv(T('next'), b.next ? `<span class="hash">${lnk('/block/' + b.next, b.next)}</span>` : span('dim', T('this is the tip'))),
+    ].join('')}</div></section>`;
   }
 
   function boxes() {
     if (b.pruned) {
-      $('#b-boxes').innerHTML = `<section class="xb"><h2><span>PRUNED</span></h2><div><p class="warn">The node has pruned this block (Elektron Net keeps only the most recent blocks, mandatory). The header below is still known.</p></div></section>` + headerBox();
+      $('#b-boxes').innerHTML = `<section class="xb">${h2('PRUNED')}<div><p class="warn">${esc(T('The node has pruned this block (Elektron Net keeps only the most recent blocks, mandatory). The header below is still known.'))}</p></div></section>` + headerBox();
       return;
     }
     const age = Date.now() / 1000 - b.time;
     const tileData = { ...b, fill: b.fill || 0, medianFee: b.medianFee || 0, feeRange: b.feeRange || [0, 0] };
     const reward = b.subsidy == null ? null : b.subsidy + (b.totalFees || 0);
-    $('#b-boxes').innerHTML = `<div class="xb tilebox" aria-label="Block fill">${tile('conf', tileData, 0)}</div>
-      <section class="xb" aria-label="Summary"><h2><span>SUMMARY</span></h2><div>${[
-        kv('mined', `${stamp(b.time)}`), kv('age', dur(age) + ' ago'), kv('median time', stamp(b.medianTime)), kv('confirmations', num(b.confirmations), b.confirmations >= 6 ? 'ok' : 'warn'),
-        kv('transactions', num(b.nTx)), kv('size', b.size == null ? '-' : wbytes(b.size)), kv('weight', b.weight == null ? '-' : num(b.weight) + ' WU'),
-      ].join('')}${meter(b.fill || 0, 24)}${kv('fill', b.fill == null ? '-' : pct(b.fill))}</div></section>
-      <section class="xb" aria-label="Mining"><h2><span>MINING</span></h2><div>${[
-        kv('subsidy', elek(b.subsidy)), kv('fees', elek(b.totalFees)), kv('reward', elek(reward), 'hl'), kv('median fee', b.medianFee == null ? '-' : rate(b.medianFee) + ' l/vB'),
-        kv('fee range', b.feeRange ? `${rate(b.feeRange[0])} - ${rate(b.feeRange[1])} l/vB` : '-'), kv('average fee', b.avgFee == null ? '-' : rate(b.avgFee) + ' l/vB'),
-        b.coinbase && b.coinbase.tag ? kv('miner tag', `<span class="hash">${esc(b.coinbase.tag)}</span>`) : '',
-      ].join('')}</div></section>` + headerBox();
+    $('#b-boxes').innerHTML = `<div class="xb tilebox" aria-label="${esc(T('Block fill'))}">${tile('conf', tileData, 0)}</div>
+      <section class="xb" aria-label="${esc(T('Summary'))}">${h2('SUMMARY')}<div>${[
+        kv(T('mined'), stamp(b.time)), kv(T('age'), dur(age) + ' ' + T('ago')), kv(T('median time'), stamp(b.medianTime)), kv(T('confirmations'), num(b.confirmations), b.confirmations >= 6 ? 'ok' : 'warn'),
+        kv(T('transactions'), num(b.nTx)), kv(T('size'), b.size == null ? '-' : wbytes(b.size)), kv(T('weight'), b.weight == null ? '-' : num(b.weight) + ' WU'),
+      ].join('')}${meter(b.fill || 0, 24)}${kv(T('fill'), b.fill == null ? '-' : pct(b.fill))}</div></section>
+      <section class="xb" aria-label="${esc(T('Mining'))}">${h2('MINING')}<div>${[
+        kv(T('subsidy'), elek(b.subsidy)), kv(T('fees'), elek(b.totalFees)), kv(T('reward'), elek(reward), 'hl'), kv(T('median fee'), b.medianFee == null ? '-' : rate(b.medianFee) + ' l/vB'),
+        kv(T('fee range'), b.feeRange ? `${rate(b.feeRange[0])} - ${rate(b.feeRange[1])} l/vB` : '-'), kv(T('average fee'), b.avgFee == null ? '-' : rate(b.avgFee) + ' l/vB'),
+        b.coinbase && b.coinbase.tag ? kv(T('miner tag'), `<span class="hash">${esc(b.coinbase.tag)}</span>`) : '',
+      ].join('')}</div></section>` + headerBox() + (b.pq ? pqBox(b.pq) : '');
     paint($('#b-boxes'));
-  }
-
-  function headerBox() {
-    return `<section class="xb" aria-label="Header"><h2><span>HEADER</span></h2><div>${[
-      kv('difficulty', fmtDiff(b.difficulty)), kv('bits', esc(b.bits)), kv('nonce', num(b.nonce)), kv('version', esc(b.versionHex || b.version)),
-      kv('merkle root', `<span class="hash">${esc(b.merkleRoot)}</span>`),
-      kv('previous', b.prev && b.height > 0 ? `<span class="hash">${lnk('/block/' + b.prev, b.prev)}</span>` : '-'),
-      kv('next', b.next ? `<span class="hash">${lnk('/block/' + b.next, b.next)}</span>` : span('dim', 'this is the tip')),
-    ].join('')}</div></section>`;
   }
 
   function coinbase() {
     const c = b.coinbase;
     if (!c) return;
     $('#b-cb').hidden = false;
-    const outs = c.outputs.map(outputLi).join('');
-    $('#b-cbbody').innerHTML = `${c.tag ? `<p class="dim">tag <span class="hash">${esc(c.tag)}</span></p>` : ''}<ul class="outs cbo">${outs}</ul>`;
+    $('#b-cbbody').innerHTML = `${c.tag ? `<p class="dim">${esc(T('tag'))} <span class="hash">${esc(c.tag)}</span></p>` : ''}<ul class="outs cbo">${c.outputs.map(outputLi).join('')}</ul>`;
   }
 
   async function more() {
@@ -137,33 +144,29 @@ Views.block = (() => {
       paint($('#b-txs'));
       shown += p.txs.length;
       $('#b-txsec').hidden = false;
-      $('#b-count').textContent = `${num(shown)} of ${num(total)}`;
+      $('#b-count').textContent = `${num(shown)} ${T('of')} ${num(total)}`;
       btn.hidden = shown >= total;
-      btn.textContent = `LOAD NEXT ${Math.min(p.page, total - shown)}`;
+      btn.textContent = T('LOAD NEXT {n}', { n: Math.min(p.page, total - shown) });
     } catch (e) {
-      $('#b-txs').insertAdjacentHTML('beforeend', `<p class="${e.status === 410 ? 'warn' : 'err'}">${esc(e.status === 410 ? 'the node has pruned the transactions of this block' : 'could not load the transactions (' + e.message + ')')}</p>`);
+      $('#b-txs').insertAdjacentHTML('beforeend', `<p class="${e.status === 410 ? 'warn' : 'err'}">${esc(e.status === 410 ? T('the node has pruned the transactions of this block') : T('could not load the transactions') + ' (' + e.message + ')')}</p>`);
     }
     btn.disabled = false;
     loading = false;
-  }
-
-  function statusline() {
-    const i = Modules.info || {};
-    $('#statusline').innerHTML = `<span>net <b>${esc(i.network || '')}</b></span><span>block <b>${num(b.height)}</b></span><span>txs <b>${num(b.nTx)}</b></span><span>confirmations <b>${num(b.confirmations)}</b></span>`;
   }
 
   async function load() {
     try {
       b = await get('/block/' + encodeURIComponent(id));
     } catch (e) {
-      $('#b-head').innerHTML = `<h1 class="xh"><span>BLOCK</span></h1><p class="${e.status === 404 ? 'warn' : 'err'}">${esc(e.status === 404 ? 'this block does not exist (yet)' : 'the explorer does not answer (' + e.message + ')')}</p>`;
+      $('#b-head').innerHTML = `<h1 class="xh"><span>${esc(T('BLOCK'))}</span></h1><p class="${e.status === 404 ? 'warn' : 'err'}">${esc(e.status === 404 ? T('this block does not exist (yet)') : T('the explorer does not answer') + ' (' + e.message + ')')}</p>`;
       return;
     }
-    document.title = pageTitle('Block ' + num(b.height));
+    document.title = pageTitle(T('Block') + ' ' + num(b.height));
     head();
     boxes();
     coinbase();
-    statusline();
+    const i = Modules.info || {};
+    $('#statusline').innerHTML = `<span>${esc(T('net'))} <b>${esc(i.network || '')}</b></span><span>${esc(T('block'))} <b>${num(b.height)}</b></span><span>txs <b>${num(b.nTx)}</b></span><span>${esc(T('confirmations'))} <b>${num(b.confirmations)}</b></span>`;
     if (!b.pruned) more();
   }
 
@@ -174,8 +177,7 @@ Views.block = (() => {
     root.innerHTML = TEMPLATE();
     Ex.bindSearch(root);
     copyHandler(root, offs);
-    const btn = $('#b-more');
-    btn.addEventListener('click', more);
+    $('#b-more').addEventListener('click', more);
     Modules.ready.then(load);
   }
   function unmount() { timers.splice(0).forEach(clearInterval); offs.splice(0).forEach((f) => f()); }
@@ -191,66 +193,64 @@ Views.tx = (() => {
     <main class="ex">
       ${Ex.searchHtml()}
       <div id="t-head"></div>
-      <section class="xb xw" id="t-flow" hidden aria-label="Inputs and outputs"><h2><span>INPUTS AND OUTPUTS</span><em id="t-io"></em></h2><div id="t-flowbody"></div></section>
+      <section class="xb xw" id="t-flow" hidden aria-label="${esc(T('Inputs and outputs'))}">${h2('INPUTS AND OUTPUTS', '', 't-io')}<div id="t-flowbody"></div></section>
       <div class="xg" id="t-boxes"></div>
-      <section class="xb xw" id="t-raw" hidden aria-label="Scripts and raw data"><h2><span>SCRIPTS AND RAW DATA</span></h2><div id="t-rawbody"></div></section>
+      <section class="xb xw" id="t-raw" hidden aria-label="${esc(T('Scripts and raw data'))}">${h2('SCRIPTS AND RAW DATA')}<div id="t-rawbody"></div></section>
     </main>`;
 
   // the first projected block whose lowest fee rate this transaction reaches
   function eta() {
     if (!proj || t.feeRate == null) return '';
     const i = proj.blocks.findIndex((b) => t.feeRate >= b.feeRange[0]);
-    if (i < 0) return `<p class="warn">The fee rate is below what the projected blocks hold, so the transaction waits in the backlog until blocks have room.</p>`;
-    return `<p class="hl">Likely in projected block ${i === 0 ? 'NEXT' : '+' + i}, in about ${dur((i + 1) * 60)}.</p>`;
+    if (i < 0) return `<p class="warn">${esc(T('The fee rate is below what the projected blocks hold, so the transaction waits in the backlog until blocks have room.'))}</p>`;
+    return `<p class="hl">${esc(T('Likely in projected block {b}, in about {t}.', { b: i === 0 ? T('NEXT') : '+' + i, t: dur((i + 1) * 60) }))} ${lnk('/mempool-block/' + i, T('OPEN') + ' >')}</p>`;
   }
 
   function head() {
     const s = t.status;
-    const state = s.confirmed ? `<span class="state ok">CONFIRMED</span> <span class="dim">${num(s.confirmations)} confirmation${s.confirmations === 1 ? '' : 's'}</span>` : '<span class="state warn pulse">UNCONFIRMED</span> <span class="dim">in the mempool</span>';
-    const where = s.confirmed ? `<p>in block ${lnk('/block/' + s.hash, '#' + num(s.height))} <span class="dim">${esc(stamp(s.time))}</span></p>` : '';
-    $('#t-head').innerHTML = `<h1 class="xh"><span>TRANSACTION</span></h1>${hashRow('txid', t.txid)}<p class="stat">${state}</p>${where}${s.confirmed ? '' : eta()}`;
+    const state = s.confirmed ? `<span class="state ok">${esc(T('CONFIRMED'))}</span> <span class="dim">${esc(T('{n} confirmations', { n: num(s.confirmations) }))}</span>` : `<span class="state warn pulse">${esc(T('UNCONFIRMED'))}</span> <span class="dim">${esc(T('in the mempool'))}</span>`;
+    const where = s.confirmed ? `<p>${esc(T('in block'))} ${lnk('/block/' + s.hash, '#' + num(s.height))} <span class="dim">${esc(stamp(s.time))}</span></p>` : '';
+    $('#t-head').innerHTML = `<h1 class="xh"><span>${esc(T('TRANSACTION'))}</span>${t.pq ? pqTag() : ''}</h1>${hashRow('txid', t.txid)}<p class="stat">${state}</p>${where}${s.confirmed ? '' : eta()}`;
   }
 
   function flowBox() {
     $('#t-flow').hidden = false;
-    $('#t-io').textContent = `${t.inputs.length} in, ${t.outputs.length} out`;
+    $('#t-io').textContent = `${t.inputs.length} ${T('in')}, ${t.outputs.length} ${T('out')}`;
     const sumIn = t.coinbase ? null : t.inputs.reduce((a, i) => (a == null || i.value == null ? null : a + i.value), 0);
-    $('#t-flowbody').innerHTML = flow(t, 50) + `<div class="totals">${[
-      sumIn == null ? '' : kv('total in', elek(sumIn)), kv('total out', elek(t.totalOut)), t.fee == null ? '' : kv('fee', elek(t.fee), 'hl'),
-    ].join('')}</div>`;
+    $('#t-flowbody').innerHTML = flow(t, 50) + `<div class="totals">${[sumIn == null ? '' : kv(T('total in'), elek(sumIn)), kv(T('total out'), elek(t.totalOut)), t.fee == null ? '' : kv(T('fee'), elek(t.fee), 'hl')].join('')}</div>`;
   }
 
   function boxes() {
     const m = t.mempool;
-    const rel = (list) => (list && list.length ? list.map((x) => `<div>${lnk('/tx/' + x, x, 'hash')}</div>`).join('') : span('dim', 'none'));
-    $('#t-boxes').innerHTML = `<section class="xb" aria-label="Details"><h2><span>DETAILS</span></h2><div>${[
-      kv('size', `${num(t.size)} B`), kv('virtual size', `${num(t.vsize)} vB`), kv('weight', `${num(t.weight)} WU`),
-      t.fee == null ? '' : kv('fee', `${elek(t.fee)} (${num(t.fee)} lepton)`, 'hl'),
-      t.feeRate == null ? '' : kv('fee rate', `<span class="chip" data-h="${hueOf(t.feeRate)}">${rate(t.feeRate)} l/vB</span>`),
-      kv('version', esc(t.version)), kv('locktime', num(t.locktime)), kv('witness id', `<span class="hash">${esc(t.wtxid)}</span>`),
-    ].join('')}</div></section>` + (m ? `<section class="xb" aria-label="Mempool"><h2><span>MEMPOOL</span></h2><div>${[
-      kv('first seen', stamp(m.firstSeen) + ' (' + dur(Date.now() / 1000 - m.firstSeen) + ' ago)'), kv('replaceable (RBF)', m.replaceable ? 'yes' : 'no', m.replaceable ? 'warn' : ''),
-      kv('ancestors', `${num(m.ancestors.count)} (${num(m.ancestors.size)} vB)`), kv('descendants', `${num(m.descendants.count)} (${num(m.descendants.size)} vB)`),
-    ].join('')}<p class="dim">depends on</p>${rel(m.depends)}<p class="dim">spent by</p>${rel(m.spentBy)}</div></section>` : '');
+    const rel = (list) => (list && list.length ? list.map((x) => `<div>${lnk('/tx/' + x, x, 'hash')}</div>`).join('') : span('dim', T('none')));
+    $('#t-boxes').innerHTML = `<section class="xb" aria-label="${esc(T('Details'))}">${h2('DETAILS')}<div>${[
+      kv(T('size'), `${num(t.size)} B`), kv(T('virtual size'), `${num(t.vsize)} vB`), kv(T('weight'), `${num(t.weight)} WU`),
+      t.fee == null ? '' : kv(T('fee'), `${elek(t.fee)} (${num(t.fee)} lepton)`, 'hl'),
+      t.feeRate == null ? '' : kv(T('fee rate'), `<span class="chip" data-h="${hueOf(t.feeRate)}">${rate(t.feeRate)} l/vB</span>`),
+      kv(T('version'), esc(t.version)), kv('locktime', num(t.locktime)), kv(T('witness id'), `<span class="hash">${esc(t.wtxid)}</span>`),
+    ].join('')}</div></section>` + (m ? `<section class="xb" aria-label="Mempool">${h2('MEMPOOL')}<div>${[
+      kv(T('first seen'), stamp(m.firstSeen) + ' (' + dur(Date.now() / 1000 - m.firstSeen) + ' ' + T('ago') + ')'), kv(T('replaceable (RBF)'), m.replaceable ? T('yes') : T('no'), m.replaceable ? 'warn' : ''),
+      kv(T('ancestors'), `${num(m.ancestors.count)} (${num(m.ancestors.size)} vB)`), kv(T('descendants'), `${num(m.descendants.count)} (${num(m.descendants.size)} vB)`),
+    ].join('')}<p class="dim">${esc(T('depends on'))}</p>${rel(m.depends)}<p class="dim">${esc(T('spent by'))}</p>${rel(m.spentBy)}</div></section>` : '') + (t.pq ? pqBox(t.pq, t.flags) : '');
     paint($('#t-boxes'));
     paint($('#t-head'));
   }
 
   function raw() {
     $('#t-raw').hidden = false;
-    const ins = t.inputs.map((i, n) => `<div class="kv"><span class="k">input ${n}</span><span class="v hash">${i.coinbase ? 'coinbase ' + esc(i.script) : `${esc(i.script || '(empty)')} , ${i.witness} witness item${i.witness === 1 ? '' : 's'}`}</span></div>`).join('');
-    const outs = t.outputs.map((o) => `<div class="kv"><span class="k">output ${o.n}</span><span class="v hash">${esc(o.type || '')} ${esc(o.script || '')}</span></div>`).join('');
-    $('#t-rawbody').innerHTML = `${ins}${outs}<details><summary>raw transaction hex</summary><p class="hash raw">${esc(t.hex || '')}</p>${t.hex ? copyBtn(t.hex) : ''}</details>`;
+    const ins = t.inputs.map((i, n) => `<div class="kv"><span class="k">${esc(T('input'))} ${n}</span><span class="v hash">${i.coinbase ? 'coinbase ' + esc(i.script) : `${esc(i.script || T('(empty)'))}, ${i.witness} ${esc(T('witness items'))}${i.witnessSizes && i.witnessSizes.length ? ' (' + i.witnessSizes.map((s) => num(s) + ' B').join(', ') + ')' : ''}`}</span></div>`).join('');
+    const outs = t.outputs.map((o) => `<div class="kv"><span class="k">${esc(T('output'))} ${o.n}</span><span class="v hash">${esc(o.type || '')} ${esc(o.script || '')}</span></div>`).join('');
+    $('#t-rawbody').innerHTML = `${ins}${outs}<details><summary>${esc(T('raw transaction hex'))}</summary><p class="hash raw">${esc(t.hex || '')}</p>${t.hex ? copyBtn(t.hex) : ''}</details>`;
   }
 
   function render() {
-    document.title = pageTitle('Transaction ' + short(t.txid, 8, 4));
+    document.title = pageTitle(T('Transaction') + ' ' + short(t.txid, 8, 4));
     head();
     flowBox();
     boxes();
     raw();
     const i = Modules.info || {};
-    $('#statusline').innerHTML = `<span>net <b>${esc(i.network || '')}</b></span><span class="${t.status.confirmed ? 'ok' : 'warn'}">status <b>${t.status.confirmed ? 'confirmed' : 'unconfirmed'}</b></span>${t.fee == null ? '' : `<span>fee <b>${num(t.fee)} lepton</b></span>`}`;
+    $('#statusline').innerHTML = `<span>${esc(T('net'))} <b>${esc(i.network || '')}</b></span><span class="${t.status.confirmed ? 'ok' : 'warn'}">${esc(T('status'))} <b>${esc(t.status.confirmed ? T('confirmed') : T('unconfirmed'))}</b></span>${t.fee == null ? '' : `<span>${esc(T('fee'))} <b>${num(t.fee)} lepton</b></span>`}`;
     paint($('#t-flow'));
   }
 
@@ -262,7 +262,7 @@ Views.tx = (() => {
       render();
     } catch (e) {
       if (first) {
-        $('#t-head').innerHTML = `<h1 class="xh"><span>TRANSACTION</span></h1>${hashRow('txid', id)}<p class="${e.status === 404 ? 'warn' : 'err'}">${esc(e.status === 404 ? 'not found: the transaction is not in the mempool, and the explorer only reads the newest blocks without an index (older blocks are pruned by the node). Open it from its block page.' : e.status === 400 ? e.message : 'the explorer does not answer (' + e.message + ')')}</p>`;
+        $('#t-head').innerHTML = `<h1 class="xh"><span>${esc(T('TRANSACTION'))}</span></h1>${hashRow('txid', id)}<p class="${e.status === 404 ? 'warn' : 'err'}">${esc(e.status === 404 ? T('not found: the transaction is not in the mempool, and the explorer only reads the newest blocks without an index (older blocks are pruned by the node). Open it from its block page.') : e.status === 400 ? e.message : T('the explorer does not answer') + ' (' + e.message + ')')}</p>`;
       }
     }
   }
@@ -280,6 +280,116 @@ Views.tx = (() => {
     timers.push(setInterval(() => { if (t && (!t.status.confirmed || t.status.confirmations < 6)) load(false); }, 10000));
   }
   function unmount() { timers.splice(0).forEach(clearInterval); offs.splice(0).forEach((f) => f()); }
+  return { mount, unmount };
+})();
+
+/* ---------- block list ---------- */
+Views.blocks = (() => {
+  const offs = [];
+  let list = [], loading = false;
+  const cols = ['height', 'age', 'time', 'txs', 'size', 'fill', 'fees', 'median', 'range', 'reward'];
+
+  const TEMPLATE = () => `<div class="statusline" id="statusline" role="status" aria-live="off"></div>
+    <main class="ex">
+      ${Ex.searchHtml()}
+      <section class="xb xw" aria-label="${esc(T('Blocks'))}">${h2('BLOCKS', 'newest first', '')}<div id="l-body"></div><div class="more"><button type="button" id="l-more">${esc(T('LOAD OLDER'))}</button></div></section>
+    </main>`;
+
+  function render() {
+    const rows = list.map((b) => {
+      const cells = [num(b.height), ago(b.time) + ' ' + T('ago'), stamp(b.time), num(b.nTx), wbytes(b.size), pct(b.fill), coins(b.totalFees), rate(b.medianFee) + ' l/vB', `${rate(b.feeRange[0])} - ${rate(b.feeRange[1])}`, coins(b.subsidy + b.totalFees)];
+      return `<tr>${cells.map((c, n) => `<td data-label="${esc(T(cols[n]))}">${n === 0 ? `<a href="/block/${esc(b.hash)}">${esc(c)}</a>` : esc(c)}</td>`).join('')}</tr>`;
+    }).join('');
+    $('#l-body').innerHTML = `<table class="xt"><thead><tr>${cols.map((c) => `<th>${esc(T(c))}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
+  }
+
+  async function more() {
+    if (loading) return;
+    loading = true;
+    try {
+      const next = list.length ? await get('/blocks/' + (list[list.length - 1].height - 1)) : await get('/blocks');
+      list = list.concat(next);
+      render();
+      $('#l-more').hidden = !next.length || list[list.length - 1].height === 0;
+    } catch (e) { $('#l-body').insertAdjacentHTML('beforeend', `<p class="err">${esc(e.message)}</p>`); }
+    loading = false;
+  }
+
+  function mount(root) {
+    chrome();
+    document.title = pageTitle(T('Blocks'));
+    list = []; loading = false;
+    root.innerHTML = TEMPLATE();
+    Ex.bindSearch(root);
+    $('#l-more').addEventListener('click', more);
+    Modules.ready.then(() => { const i = Modules.info || {}; $('#statusline').innerHTML = `<span>${esc(T('net'))} <b>${esc(i.network || '')}</b></span><span>${esc(T('height'))} <b>${num(i.tip ? i.tip.height : 0)}</b></span>`; more(); });
+  }
+  function unmount() { offs.splice(0).forEach((f) => f()); }
+  return { mount, unmount };
+})();
+
+/* ---------- projected block ---------- */
+Views.mblock = (() => {
+  const offs = [], timers = [];
+  let n = 0, data = null, rects = [], ro = null;
+
+  const TEMPLATE = () => `<div class="statusline" id="statusline" role="status" aria-live="off"></div>
+    <main class="ex">
+      ${Ex.searchHtml()}
+      <div id="m-head"></div>
+      <section class="xb xw" aria-label="${esc(T('Projected block'))}">${h2('TRANSACTIONS', 'area is weight, color is fee rate')}<div class="pbk"><div class="tmwrap big"><canvas id="m-tm" aria-label="${esc(T('Transactions of the projected block, area is weight, color is fee rate'))}"></canvas></div><div class="tip" id="m-tip" role="status"></div>
+        <div class="legend" aria-hidden="true"><span>${esc(T('cheap'))}</span><i></i><span>${esc(T('expensive'))}</span><b>${esc(T('outline: 8k WU or more'))}</b></div></div></section>
+      <section class="xb xw" aria-label="${esc(T('Highest fee rates'))}">${h2('HIGHEST FEE RATES', 'first 50 transactions')}<div id="m-list"></div></section>
+    </main>`;
+
+  function draw() {
+    const c = $('#m-tm');
+    if (!c || !data) return;
+    rects = Treemap.draw(c, data.cells);
+  }
+
+  function render() {
+    const fill = data.weight / data.maxWeight;
+    $('#m-head').innerHTML = `<h1 class="xh"><span>${esc(T('PROJECTED BLOCK'))}</span> <b>${n === 0 ? esc(T('NEXT')) : '+' + n}</b><nav class="pn" aria-label="${esc(T('Neighbour blocks'))}">${n > 0 ? lnk('/mempool-block/' + (n - 1), '< ' + T('PREV'), 'nav') : `<span class="nav off">&lt; ${esc(T('PREV'))}</span>`}${lnk('/mempool-block/' + (n + 1), T('NEXT') + ' >', 'nav')}</nav></h1>
+      <div class="big">${[[T('transactions'), num(data.nTx)], [T('weight'), num(data.weight) + ' WU'], [T('fill'), pct(fill)], [T('median fee'), rate(data.medianFee) + ' l/vB']].map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>`;
+    const top = data.cells.slice(0, 50).map((c) => {
+      const r = (c[2] * 4) / Math.max(1, c[1]);
+      return `<tr><td data-label="txid"><a href="/tx/${esc(c[0])}">${esc(short(c[0], 10, 8))}</a></td><td data-label="${esc(T('vsize'))}">${num(Math.ceil(c[1] / 4))} vB</td><td data-label="${esc(T('fee'))}">${coins(c[2])}</td><td data-label="${esc(T('fee rate'))}"><span class="chip" data-h="${hueOf(r)}">${rate(r)} l/vB</span></td></tr>`;
+    }).join('');
+    $('#m-list').innerHTML = `<table class="xt"><thead><tr><th>txid</th><th>${esc(T('vsize'))}</th><th>${esc(T('fee'))}</th><th>${esc(T('fee rate'))}</th></tr></thead><tbody>${top}</tbody></table>`;
+    paint($('#m-list'));
+    draw();
+    $('#m-tip').textContent = data.nTx > data.cells.length ? T('the largest {n} of {m} transactions are drawn', { n: num(data.cells.length), m: num(data.nTx) }) : T('tap a transaction for its details');
+    const i = Modules.info || {};
+    $('#statusline').innerHTML = `<span>${esc(T('net'))} <b>${esc(i.network || '')}</b></span><span>${esc(T('projected block'))} <b>${n === 0 ? esc(T('NEXT')) : '+' + n}</b></span><span>txs <b>${num(data.nTx)}</b></span>`;
+  }
+
+  async function load() {
+    try {
+      data = await get('/mempool/blocks/' + n);
+      render();
+    } catch (e) {
+      if (!data) $('#m-head').innerHTML = `<h1 class="xh"><span>${esc(T('PROJECTED BLOCK'))}</span></h1><p class="warn">${esc(e.status === 404 ? T('the mempool does not fill this many blocks') : T('the explorer does not answer') + ' (' + e.message + ')')}</p>`;
+    }
+  }
+
+  function mount(root) {
+    chrome();
+    document.title = pageTitle(T('Projected block'));
+    n = Number(location.pathname.split('/')[2]) || 0;
+    data = null; rects = [];
+    root.innerHTML = TEMPLATE();
+    Ex.bindSearch(root);
+    const c = $('#m-tm');
+    const at = (e) => { const b = c.getBoundingClientRect(); return Treemap.hit(rects, e.clientX - b.left, e.clientY - b.top); };
+    const tipFor = (r) => `<a href="/tx/${esc(r.it.id)}">${esc(short(r.it.id, 10, 6))}</a> | ${rate(r.it.rate)} l/vB | ${num(Math.ceil(r.it.a / 4))} vB | ${coins(r.it.fee)} ELEK`;
+    c.addEventListener('pointermove', (e) => { const r = at(e); if (r && e.pointerType === 'mouse') $('#m-tip').innerHTML = tipFor(r); });
+    c.addEventListener('click', (e) => { const r = at(e); if (r) $('#m-tip').innerHTML = tipFor(r); });
+    if (window.ResizeObserver) { ro = new ResizeObserver(draw); ro.observe(c.parentElement); }
+    Modules.ready.then(load);
+    timers.push(setInterval(load, 10000));
+  }
+  function unmount() { if (ro) { ro.disconnect(); ro = null; } timers.splice(0).forEach(clearInterval); offs.splice(0).forEach((f) => f()); }
   return { mount, unmount };
 })();
 })();

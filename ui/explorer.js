@@ -2,24 +2,28 @@ window.Views = window.Views || {};
 Views.mempool = (() => {
 'use strict';
 const timers = [], offs = [];
-let source = null;
+let source = null, ro = null;
 const on = (t, ev, fn) => { t.addEventListener(ev, fn); offs.push(() => t.removeEventListener(ev, fn)); };
+const narrow = () => matchMedia('(max-width: 899px)').matches;
+
 const TEMPLATE = () => `<div class="statusline" id="statusline" role="status" aria-live="off"></div>
-  <main class="ex" id="ex">
+  <main class="ex cock" id="ex">
     ${Ex.searchHtml()}
-    <section class="xs" aria-label="Blocks"><div class="strip" id="strip" tabindex="0"></div></section>
-    <div class="xg">
-      <section class="xb" aria-label="Fees"><h2><span>FEES</span><em>lepton per vbyte</em></h2><div id="x-fees"></div></section>
-      <section class="xb" aria-label="Difficulty adjustment"><h2><span>DIFFICULTY</span><em>epoch of 2016 blocks</em></h2><div id="x-epoch"></div></section>
-      <section class="xb" aria-label="Halving"><h2><span>HALVING</span><em>block subsidy</em></h2><div id="x-halving"></div></section>
-      <section class="xb" aria-label="Mempool"><h2><span>MEMPOOL</span><em>pending transactions</em></h2><div id="x-mempool"></div></section>
-      <section class="xb" aria-label="Chain"><h2><span>CHAIN</span></h2><div id="x-chain"></div></section>
+    <section class="xs" aria-label="${esc(T('Blocks'))}"><div class="strip" id="strip" tabindex="0"></div></section>
+    <nav class="xtabs" id="xtabs" aria-label="${esc(T('Views'))}">${[['mempool', 'MEMPOOL'], ['block', 'BLOCK'], ['info', 'INFO']].map(([k, n]) => `<button type="button" data-tab="${k}">${esc(T(n))}</button>`).join('')}</nav>
+    <div class="deck">
+      <section class="xb xp" data-pane="mempool" aria-label="${esc(T('Mempool'))}"><h2><span>${esc(T('MEMPOOL'))}</span><em>${esc(T('pending transactions'))}</em></h2><div class="pb" id="p-mempool"></div></section>
+      <section class="xb xp" data-pane="block" aria-label="${esc(T('Projected block'))}"><h2><span id="p-btitle">${esc(T('BLOCK'))}</span><em id="p-bsub"></em></h2><div class="pb pbk" id="p-block">
+        <div class="bctl"><button type="button" data-step="-1" aria-label="${esc(T('previous projected block'))}">&lt;</button><button type="button" data-step="1" aria-label="${esc(T('next projected block'))}">&gt;</button><span id="p-bstat"></span><a id="p-blink" href="/mempool-block/0">${esc(T('OPEN'))} &gt;</a></div>
+        <div class="tmwrap"><canvas id="tm" aria-label="${esc(T('Transactions of the projected block, area is weight, color is fee rate'))}"></canvas></div>
+        <div class="tip" id="p-tip" role="status"></div>
+        <div class="legend" aria-hidden="true"><span>${esc(T('cheap'))}</span><i></i><span>${esc(T('expensive'))}</span><b>${esc(T('outline: 8k WU or more'))}</b></div>
+      </div></section>
+      <section class="xb xp" data-pane="info" aria-label="${esc(T('Network'))}"><h2><span>${esc(T('NETWORK'))}</span></h2><div class="pb"><nav class="subtabs" id="subtabs">${[['fees', 'FEES'], ['epoch', 'DIFFICULTY'], ['halving', 'HALVING'], ['chain', 'CHAIN']].map(([k, n]) => `<button type="button" data-itab="${k}">${esc(T(n))}</button>`).join('')}</nav><div id="p-info"></div></div></section>
     </div>
-    <section class="xb xw" aria-label="Fee histogram"><h2><span>FEE HISTOGRAM</span><em>pending transactions by fee rate</em></h2><div id="x-hist"></div></section>
-    <section class="xb xw" aria-label="Latest blocks"><h2><span>LATEST BLOCKS</span></h2><div id="x-blocks"></div></section>
   </main>`;
 
-const view = { info: null, mem: null, fees: null, proj: null, blocks: [], diff: null, live: false, error: '', centered: false };
+const view = { info: null, mem: null, fees: null, proj: null, blocks: [], diff: null, live: false, error: '', centered: false, sel: 0, tab: 'mempool', itab: 'fees', cells: null, cellsKey: '', cellsAt: 0, rects: [], pick: null };
 
 async function get(path) {
   const r = await fetch('/explorer/v1' + path, { cache: 'no-store' });
@@ -53,8 +57,8 @@ const fillPct = (x) => Math.max(0, Math.min(100, x * 100));
 // neon hue by fee rate: cheap is cyan, expensive runs through violet and magenta to red
 const hueOf = (r) => Math.round(190 + Math.min(1, Math.log2(r + 1) / 9) * 170);
 // the CSP forbids style attributes, custom properties are set through the CSSOM
-const paint = (root) => root.querySelectorAll('[data-h],[data-f],[data-w],[data-p]').forEach((el) => {
-  for (const k of ['h', 'f', 'w', 'p']) if (el.dataset[k] !== undefined) el.style.setProperty('--' + k, el.dataset[k]);
+const paint = (root) => root.querySelectorAll('[data-h],[data-f],[data-w],[data-p],[data-g]').forEach((el) => {
+  for (const k of ['h', 'f', 'w', 'p', 'g']) if (el.dataset[k] !== undefined) el.style.setProperty('--' + k, el.dataset[k]);
 });
 const kv = (k, v, cls) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v ${cls || ''}">${v}</span></div>`;
 const meter = (frac, cells) => {
@@ -62,7 +66,7 @@ const meter = (frac, cells) => {
   return `<div class="meter" role="img" aria-label="${Math.round(frac * 100)} percent">${Array.from({ length: cells }, (_, i) => `<i${i < on ? ' class="on"' : ''}></i>`).join('')}</div>`;
 };
 
-const searchHtml = () => '<form class="xsearch" role="search"><input type="search" name="q" placeholder="block height, block hash or transaction id" autocomplete="off" spellcheck="false" maxlength="100" aria-label="Search"><button type="submit">GO</button><span class="xmsg" role="status"></span></form>';
+const searchHtml = () => `<form class="xsearch" role="search"><input type="search" name="q" placeholder="${esc(T('block height, block hash or transaction id'))}" autocomplete="off" spellcheck="false" maxlength="100" aria-label="${esc(T('Search'))}"><button type="submit">${esc(T('GO'))}</button><span class="xmsg" role="status"></span></form>`;
 function bindSearch(root) {
   const f = root.querySelector('.xsearch');
   if (!f) return;
@@ -75,133 +79,172 @@ function bindSearch(root) {
       const r = await get('/search?q=' + encodeURIComponent(q));
       if (r.type === 'block') SPA.go('/block/' + r.id);
       else if (r.type === 'tx') SPA.go('/tx/' + r.id + (r.block ? '?block=' + r.block : ''));
-      else if (r.type === 'address') msg.textContent = 'address pages need the address index, which is not built yet';
-      else msg.textContent = r.reason === 'above the tip' ? 'that height is above the chain tip' : 'nothing found (transactions of older blocks are pruned or not indexed, search a block or a recent transaction)';
-    } catch (err) { msg.textContent = 'search failed (' + err.message + ')'; }
+      else if (r.type === 'address') msg.textContent = T('address pages need the address index, which is not built yet');
+      else msg.textContent = r.reason === 'above the tip' ? T('that height is above the chain tip') : T('nothing found (transactions of older blocks are pruned or not indexed, search a block or a recent transaction)');
+    } catch (err) { msg.textContent = T('search failed') + ' (' + err.message + ')'; }
   });
 }
 
 function tile(kind, b, i) {
   const h = hueOf(b.medianFee || 0), f = fillPct(b.fill);
-  const head = kind === 'proj' ? (i === 0 ? 'NEXT' : '+' + i) : '#' + num(b.height);
-  const when = kind === 'proj' ? 'in ~' + dur((i + 1) * 60) : ago(b.time) + ' ago';
+  const head = kind === 'proj' ? (i === 0 ? T('NEXT') : '+' + i) : '#' + num(b.height);
+  const when = kind === 'proj' ? '~' + dur((i + 1) * 60) : ago(b.time) + ' ' + T('ago');
   const range = b.feeRange ? `${rate(b.feeRange[0])} - ${rate(b.feeRange[1])}` : '-';
-  const href = kind === 'conf' ? ` href="/block/${esc(b.hash)}"` : '';
-  return `<${kind === 'conf' ? 'a' : 'article'} class="tile ${kind}"${href} data-h="${h}" data-f="${f}%" aria-label="${kind === 'proj' ? 'projected block ' + (i + 1) : 'block ' + b.height}">
+  const tag = kind === 'conf' ? 'a' : kind === 'proj' ? 'button' : 'article';
+  const attrs = kind === 'conf' ? ` href="/block/${esc(b.hash)}"` : kind === 'proj' ? ` type="button" data-sel="${i}"` : '';
+  return `<${tag} class="tile ${kind}${kind === 'proj' && i === view.sel ? ' sel' : ''}"${attrs} data-h="${h}" data-f="${f}%" aria-label="${esc(kind === 'proj' ? T('projected block') + ' ' + (i + 1) : T('block') + ' ' + b.height)}">
     <header><b>${esc(head)}</b><span>${esc(when)}</span></header>
     <div class="tank" aria-hidden="true"><i></i><em>${f.toFixed(f < 10 ? 1 : 0)}%</em></div>
     <div class="med">~${rate(b.medianFee || 0)}<small> l/vB</small></div>
-    <dl><dt>range</dt><dd>${range}</dd><dt>txs</dt><dd>${num(b.nTx)}</dd><dt>fees</dt><dd>${coins(b.totalFees)}</dd>${kind === 'conf' ? `<dt>size</dt><dd>${wbytes(b.size)}</dd>` : `<dt>weight</dt><dd>${(b.weight / 1000).toFixed(0)}k</dd>`}</dl>
-  </${kind === 'conf' ? 'a' : 'article'}>`;
+    <dl><dt>${esc(T('range'))}</dt><dd>${range}</dd><dt>${esc(T('txs'))}</dt><dd>${num(b.nTx)}</dd><dt>${esc(T('fees'))}</dt><dd>${coins(b.totalFees)}</dd>${kind === 'conf' ? `<dt>${esc(T('size'))}</dt><dd>${wbytes(b.size)}</dd>` : `<dt>${esc(T('weight'))}</dt><dd>${(b.weight / 1000).toFixed(0)}k</dd>`}</dl>
+  </${tag}>`;
 }
 
 function renderStrip() {
   const i = view.info, p = view.proj;
   if (!i || !p) return;
   const proj = p.blocks.map((b, n) => tile('proj', b, n)).reverse().join('');
-  const rest = p.rest.nTx ? `<article class="tile rest"><header><b>BACKLOG</b></header><div class="med">${num(p.rest.nTx)}<small> tx</small></div><dl><dt>weight</dt><dd>${(p.rest.weight / 1e6).toFixed(2)}M</dd><dt>fees</dt><dd>${coins(p.rest.totalFees)}</dd></dl></article>` : '';
+  const rest = p.rest.nTx ? `<article class="tile rest"><header><b>${esc(T('BACKLOG'))}</b></header><div class="med">${num(p.rest.nTx)}<small> tx</small></div><dl><dt>${esc(T('weight'))}</dt><dd>${(p.rest.weight / 1e6).toFixed(2)}M</dd><dt>${esc(T('fees'))}</dt><dd>${coins(p.rest.totalFees)}</dd></dl></article>` : '';
   const age = Date.now() / 1000 - i.tip.time;
-  const ring = Math.min(1, age / 60);
-  const tipcol = `<div class="tipcol" aria-label="chain tip"><span class="tl">TIP</span><b>${num(i.tip.height)}</b><div class="ring" data-p="${(ring * 100).toFixed(1)}%"><i>${hms(age).slice(3)}</i></div><span class="tl">since last block</span></div>`;
+  const tipcol = `<div class="tipcol" aria-label="${esc(T('chain tip'))}"><span class="tl">${esc(T('TIP'))}</span><b>${num(i.tip.height)}</b><div class="ring" data-p="${(Math.min(1, age / 60) * 100).toFixed(1)}%"><i>${hms(age).slice(3)}</i></div><span class="tl">${esc(T('since last block'))}</span><a class="tl" href="/blocks">${esc(T('ALL BLOCKS'))} &gt;</a></div>`;
   const conf = view.blocks.map((b) => tile('conf', b)).join('');
   const el = $('#strip');
-  const keep = el.scrollLeft, atEnd = !view.centered;
+  const keep = el.scrollLeft;
   el.innerHTML = rest + proj + tipcol + conf;
   paint(el);
-  if (atEnd) {
+  if (!view.centered) {
     const t = el.querySelector('.tipcol');
     if (t) el.scrollLeft = Math.max(0, t.offsetLeft - el.clientWidth / 2 + t.offsetWidth / 2);
     view.centered = true;
   } else el.scrollLeft = keep;
 }
 
-function renderBoxes() {
-  const i = view.info, m = view.mem, f = view.fees, d = view.diff;
-  if (f) {
-    $('#x-fees').innerHTML = [
-      kv('next block', rate(f.fastestFee), 'hl'), kv('30 minutes', rate(f.halfHourFee)), kv('1 hour', rate(f.hourFee)),
-      kv('economy', rate(f.economyFee)), kv('minimum', rate(f.minimumFee)),
-      f.estimated ? '' : '<p class="warn">the node has too little data for estimates, the minimum is shown</p>',
-    ].join('');
-  }
-  if (d) {
-    const e = d.epoch;
-    const dir = e.changePct >= 0 ? 'ok' : 'warn';
-    const testnet = view.info && view.info.minDifficultyRule;
-    $('#x-epoch').innerHTML = meter(e.progress, 24) + (testnet ? '<p class="warn">this network allows minimum difficulty blocks, the forecast is only a rough guide</p>' : '') + [
-      kv('progress', `${num(e.blocksIn)} / ${num(e.blocksTotal)} (${pct(e.progress)})`),
-      kv('expected change', (e.changePct >= 0 ? '+' : '') + e.changePct.toFixed(2) + '%', dir),
-      kv('remaining', `${num(e.remainingBlocks)} blocks, ${dur(e.estTime - Date.now() / 1000)}`),
-      kv('adjustment', stamp(e.estTime)),
-      kv('difficulty', fmtDiff(d.difficulty)),
-    ].join('');
-    const h = d.halving, subsidy = (l) => coins(l) + ' ELEK';
-    const total = 2102400, done = total - h.remainingBlocks;
-    $('#x-halving').innerHTML = meter(done / total, 24) + [
-      kv('subsidy now', subsidy(h.subsidy), 'hl'), kv('after halving', subsidy(h.nextSubsidy)),
-      kv('at block', num(h.nextHeight)), kv('remaining', `${num(h.remainingBlocks)} blocks, ${dur(h.estTime - Date.now() / 1000)}`),
-      kv('date', stamp(h.estTime)),
-    ].join('');
-  }
-  if (m) {
-    $('#x-mempool').innerHTML = [
-      kv('pending', num(m.count) + ' tx', 'hl'), kv('size', vbytes(m.vsize)), kv('total fees', coins(m.totalFees) + ' ELEK'),
-      kv('min rate', rate(m.minFee) + ' lepton/vB'), kv('updated', m.histogramAt ? ago(m.histogramAt) + ' ago' : '-'),
-    ].join('');
-  }
-  if (i) {
-    const days = (i.tip.height - i.retentionFromHeight) / 1440, kept = i.pruneDepth;
-    const state = !i.connected ? ['err', 'node unreachable'] : i.syncing ? ['warn', 'node is syncing'] : ['ok', 'connected'];
-    $('#x-chain').innerHTML = [
-      kv('network', `${esc(i.network)} (chain ${esc(i.chain || '?')})`), kv('tip', `<span class="hash">${esc(i.tip.hash)}</span>`),
-      kv('node', esc(state[1]), state[0]), kv('history', `from block ${num(i.retentionFromHeight)}, about ${days >= 2 ? Math.round(days) + ' days' : Math.round(days * 24) + ' hours'}`),
-      `<p class="dim">older blocks are pruned (mandatory on Elektron Net, the last ${num(kept)} blocks are kept)</p>`, kv('release', esc(i.release)),
-      view.live ? '' : '<p class="warn">live feed reconnecting ...</p>',
-    ].join('');
-  }
-}
-
-function renderHistogram() {
-  const m = view.mem;
+function renderMempool() {
+  const m = view.mem, p = view.proj;
   if (!m) return;
+  const max = p ? p.maxWeight : 3992000;
+  const deep = p ? (p.blocks.reduce((a, b) => a + b.weight, 0) + p.rest.weight) / max : 0;
+  const segs = p ? p.blocks.map((b) => `<i data-h="${hueOf(b.medianFee)}" data-g="${(b.weight / max).toFixed(3)}"></i>`).join('') + (p.rest.nTx ? `<i class="rest" data-g="${Math.min(30, p.rest.weight / max).toFixed(3)}"></i>` : '') : '';
   const rows = m.histogram.filter((b) => b.count > 0).reverse();
-  if (!rows.length) { $('#x-hist').innerHTML = '<p class="dim">the mempool is empty</p>'; return; }
-  const max = Math.max(...rows.map((b) => b.vsize));
-  const hist = $('#x-hist');
-  hist.innerHTML = `<div class="hist">${rows.map((b) => `<div class="hr" data-h="${hueOf(b.fee)}" data-w="${fillPct(b.vsize / max).toFixed(1)}%"><span class="fr">&ge; ${rate(b.fee)}</span><span class="bar"><i></i></span><span class="sz">${vbytes(b.vsize)}</span><span class="tx">${num(b.count)} tx</span></div>`).join('')}</div>`;
-  paint(hist);
+  const top = rows.length ? Math.max(...rows.map((b) => b.vsize)) : 1;
+  const hist = rows.length ? `<div class="hist">${rows.map((b) => `<div class="hr" data-h="${hueOf(b.fee)}" data-w="${fillPct(b.vsize / top).toFixed(1)}%"><span class="fr">&ge; ${rate(b.fee)}</span><span class="bar"><i></i></span><span class="sz">${vbytes(b.vsize)}</span><span class="tx">${num(b.count)} tx</span></div>`).join('')}</div>` : `<p class="dim">${esc(T('the mempool is empty'))}</p>`;
+  const el = $('#p-mempool');
+  el.innerHTML = `<div class="big">${[[T('pending'), num(m.count) + ' tx'], [T('size'), vbytes(m.vsize)], [T('depth'), deep.toFixed(1) + ' ' + T('blocks')], [T('total fees'), coins(m.totalFees)]].map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>
+    <div class="depth" role="img" aria-label="${esc(T('mempool depth in blocks'))}">${segs}</div>
+    <h3>${esc(T('Fee histogram'))}<em>${esc(T('pending transactions by fee rate'))}</em></h3>${hist}`;
+  paint(el);
 }
 
-function renderBlocks() {
-  const bl = view.blocks;
-  if (!bl.length) { $('#x-blocks').innerHTML = '<p class="dim">no blocks yet</p>'; return; }
-  const cols = ['height', 'age', 'time', 'txs', 'size', 'fill', 'fees', 'median', 'range', 'reward'];
-  $('#x-blocks').innerHTML = `<table class="xt"><thead><tr>${cols.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${bl.map((b) => {
-    const cells = [num(b.height), ago(b.time) + ' ago', stamp(b.time), num(b.nTx), wbytes(b.size), pct(b.fill), coins(b.totalFees), rate(b.medianFee) + ' l/vB', `${rate(b.feeRange[0])} - ${rate(b.feeRange[1])}`, coins(b.subsidy + b.totalFees)];
-    return `<tr>${cells.map((c, n) => `<td data-label="${cols[n]}">${n === 0 ? `<a href="/block/${esc(b.hash)}">${esc(c)}</a>` : esc(c)}</td>`).join('')}</tr>`;
-  }).join('')}</tbody></table>`;
+function renderBlockPane() {
+  const p = view.proj;
+  if (!p || !p.blocks.length) { $('#p-bsub').textContent = T('no projected block'); return; }
+  view.sel = Math.max(0, Math.min(p.blocks.length - 1, view.sel));
+  const b = p.blocks[view.sel];
+  $('#p-btitle').textContent = T('PROJECTED') + ' ' + (view.sel === 0 ? T('NEXT') : '+' + view.sel);
+  $('#p-bsub').textContent = `${num(b.nTx)} tx`;
+  $('#p-bstat').textContent = `${fillPct(b.fill).toFixed(0)}% | ${rate(b.feeRange[0])} - ${rate(b.feeRange[1])} l/vB | ${coins(b.totalFees)} ELEK`;
+  $('#p-blink').setAttribute('href', '/mempool-block/' + view.sel);
+  document.querySelectorAll('.tile.proj').forEach((t) => t.classList.toggle('sel', Number(t.dataset.sel) === view.sel));
+  const key = `${view.sel}:${b.nTx}:${b.weight}:${view.info ? view.info.tip.height : 0}`;
+  if (key !== view.cellsKey && Date.now() - view.cellsAt > 4000) loadCells(key);
+}
+
+async function loadCells(key) {
+  view.cellsKey = key;
+  view.cellsAt = Date.now();
+  try {
+    view.cells = await get('/mempool/blocks/' + view.sel);
+    drawCells();
+  } catch (_) { view.cells = null; }
+}
+
+function drawCells() {
+  const c = $('#tm');
+  if (!c || !view.cells) return;
+  view.rects = Treemap.draw(c, view.cells.cells);
+  $('#p-tip').textContent = view.cells.nTx > view.cells.cells.length ? T('the largest {n} of {m} transactions are drawn', { n: num(view.cells.cells.length), m: num(view.cells.nTx) }) : T('tap a transaction for its details');
+}
+
+function tipFor(r) {
+  const it = r.it, vsize = Math.ceil(it.a / 4);
+  return `<a href="/tx/${esc(it.id)}">${esc(short(it.id, 10, 6))}</a> | ${rate(it.rate)} l/vB | ${num(vsize)} vB | ${coins(it.fee)} ELEK${it.a >= Treemap.HEAVY ? ' | ' + esc(T('large')) : ''}`;
+}
+
+function bindCanvas() {
+  const c = $('#tm');
+  const at = (e) => { const b = c.getBoundingClientRect(); return Treemap.hit(view.rects, e.clientX - b.left, e.clientY - b.top); };
+  on(c, 'pointermove', (e) => { const r = at(e); if (r && e.pointerType === 'mouse') $('#p-tip').innerHTML = tipFor(r); });
+  on(c, 'click', (e) => {
+    const r = at(e);
+    if (!r) return;
+    if (view.pick === r.it.id) { SPA.go('/tx/' + r.it.id); return; }
+    view.pick = r.it.id;
+    $('#p-tip').innerHTML = tipFor(r);
+  });
+  if (window.ResizeObserver) { ro = new ResizeObserver(() => drawCells()); ro.observe(c.parentElement); }
+}
+
+function renderInfo() {
+  const i = view.info, f = view.fees, d = view.diff;
+  const el = $('#p-info');
+  if (view.itab === 'fees' && f) {
+    const rows = [[T('next block'), f.fastestFee], [T('30 minutes'), f.halfHourFee], [T('1 hour'), f.hourFee], [T('economy'), f.economyFee], [T('minimum'), f.minimumFee]];
+    const top = Math.max(...rows.map((r) => r[1]), 1);
+    el.innerHTML = `<div class="ladder">${rows.map(([k, v]) => `<div class="hr" data-h="${hueOf(v)}" data-w="${fillPct(v / top).toFixed(1)}%"><span class="fr">${esc(k)}</span><span class="bar"><i></i></span><span class="sz">${rate(v)} l/vB</span></div>`).join('')}</div>${f.estimated ? '' : `<p class="warn">${esc(T('the node has too little data for estimates, the minimum is shown'))}</p>`}`;
+  } else if (view.itab === 'epoch' && d) {
+    const e = d.epoch, testnet = i && i.minDifficultyRule;
+    el.innerHTML = meter(e.progress, 24) + (testnet ? `<p class="warn">${esc(T('this network allows minimum difficulty blocks, the forecast is only a rough guide'))}</p>` : '') + [
+      kv(T('progress'), `${num(e.blocksIn)} / ${num(e.blocksTotal)} (${pct(e.progress)})`), kv(T('expected change'), (e.changePct >= 0 ? '+' : '') + e.changePct.toFixed(2) + '%', e.changePct >= 0 ? 'ok' : 'warn'),
+      kv(T('remaining'), `${num(e.remainingBlocks)} ${T('blocks')}, ${dur(e.estTime - Date.now() / 1000)}`), kv(T('adjustment'), stamp(e.estTime)), kv(T('difficulty'), fmtDiff(d.difficulty)),
+    ].join('');
+  } else if (view.itab === 'halving' && d) {
+    const h = d.halving, total = 2102400, done = total - h.remainingBlocks;
+    el.innerHTML = meter(done / total, 24) + [
+      kv(T('subsidy now'), coins(h.subsidy) + ' ELEK', 'hl'), kv(T('after halving'), coins(h.nextSubsidy) + ' ELEK'), kv(T('at block'), num(h.nextHeight)),
+      kv(T('remaining'), `${num(h.remainingBlocks)} ${T('blocks')}, ${dur(h.estTime - Date.now() / 1000)}`), kv(T('date'), stamp(h.estTime)),
+    ].join('');
+  } else if (view.itab === 'chain' && i) {
+    const days = (i.tip.height - i.retentionFromHeight) / 1440;
+    const state = !i.connected ? ['err', T('node unreachable')] : i.syncing ? ['warn', T('node is syncing')] : ['ok', T('connected')];
+    const pq = i.pq ? (i.pq.active ? T('active') : i.pq.activationHeight >= 0 ? T('from block {h}', { h: num(i.pq.activationHeight + i.pq.confirmations) }) : T('not active yet')) : '-';
+    el.innerHTML = [
+      kv(T('network'), `${esc(i.network)} (${T('chain')} ${esc(i.chain || '?')})`), kv(T('tip'), `<span class="hash">${esc(i.tip.hash)}</span>`), kv(T('node'), esc(state[1]), state[0]),
+      kv(T('history'), `${T('from block')} ${num(i.retentionFromHeight)}, ${days >= 2 ? Math.round(days) + ' ' + T('days') : Math.round(days * 24) + ' ' + T('hours')}`),
+      `<p class="dim">${esc(T('older blocks are pruned (mandatory on Elektron Net, the last {n} blocks are kept)', { n: num(i.pruneDepth) }))}</p>`,
+      kv(T('post-quantum'), esc(pq)), kv(T('release'), esc(i.release)),
+      view.live ? '' : `<p class="warn">${esc(T('live feed reconnecting ...'))}</p>`,
+    ].join('');
+  }
+  paint(el);
+}
+
+function renderTabs() {
+  document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === view.tab));
+  document.querySelectorAll('.xp').forEach((p) => p.classList.toggle('on', p.dataset.pane === view.tab));
+  document.querySelectorAll('[data-itab]').forEach((b) => b.classList.toggle('on', b.dataset.itab === view.itab));
 }
 
 function render() {
   const i = view.info;
   if (!i) {
-    $('#strip').innerHTML = `<p class="${view.error ? 'err' : 'dim'}">${esc(view.error || 'connecting ...')}</p>`;
+    $('#strip').innerHTML = `<p class="${view.error ? 'err' : 'dim'}">${esc(view.error || T('connecting ...'))}</p>`;
     return;
   }
   $('#pool-name').textContent = i.name;
-  document.title = pageTitle('Mempool', i.name);
+  document.title = pageTitle(T('Mempool'), i.name);
   const age = Date.now() / 1000 - i.tip.time;
-  const state = !i.connected ? 'node unreachable' : i.syncing ? 'node is syncing' : 'connected';
+  const state = !i.connected ? T('node unreachable') : i.syncing ? T('node is syncing') : T('connected');
   const m = view.mem, f = view.fees;
   $('#statusline').innerHTML = [
-    `<span>net <b>${esc(i.network)}</b></span>`, `<span>height <b>${num(i.tip.height)}</b></span>`, `<span>tip age <b>${hms(age)}</b></span>`,
-    m ? `<span>mempool <b>${num(m.count)} tx</b></span>` : '', f ? `<span>next block <b>${rate(f.fastestFee)} l/vB</b></span>` : '',
-    `<span class="${i.connected && !i.syncing ? 'ok' : 'warn'}">node <b>${state}</b></span>`,
+    `<span>${esc(T('net'))} <b>${esc(i.network)}</b></span>`, `<span>${esc(T('height'))} <b>${num(i.tip.height)}</b></span>`, `<span>${esc(T('tip age'))} <b>${hms(age)}</b></span>`,
+    m ? `<span>${esc(T('mempool'))} <b>${num(m.count)} tx</b></span>` : '', f ? `<span>${esc(T('next block'))} <b>${rate(f.fastestFee)} l/vB</b></span>` : '',
+    `<span class="${i.connected && !i.syncing ? 'ok' : 'warn'}">${esc(T('node'))} <b>${esc(state)}</b></span>`,
   ].join('');
   renderStrip();
-  renderBoxes();
-  renderHistogram();
-  renderBlocks();
+  renderMempool();
+  renderBlockPane();
+  renderInfo();
+  renderTabs();
 }
 
 // the clock ticks every second without redrawing the strip
@@ -217,7 +260,7 @@ function openFeed() {
   if (!window.EventSource) return;
   source = new EventSource('/explorer/v1/events');
   source.addEventListener('snapshot', (e) => { view.live = true; try { apply(JSON.parse(e.data)); } catch (_) { /* keep the last data */ } });
-  source.onerror = () => { view.live = false; renderBoxes(); };
+  source.onerror = () => { view.live = false; renderInfo(); };
 }
 
 async function boot() {
@@ -225,7 +268,7 @@ async function boot() {
     const [info, mempool, fees, projected, blocks, difficulty] = await Promise.all([get('/info'), get('/mempool'), get('/fees'), get('/mempool/blocks'), get('/blocks'), get('/difficulty')]);
     apply({ info, mempool, fees, projected, blocks, difficulty });
   } catch (e) {
-    view.error = 'the explorer does not answer (' + e.message + ')';
+    view.error = T('the explorer does not answer') + ' (' + e.message + ')';
     render();
   }
   const tag = $('#mode-tag');
@@ -236,17 +279,31 @@ async function boot() {
   timers.push(setInterval(tick, 1000));
 }
 
-// shared with the block and transaction views (blocks.js)
+function onClick(e) {
+  const t = e.target.closest && e.target.closest('[data-tab],[data-itab],[data-sel],[data-step]');
+  if (!t) return;
+  if (t.dataset.tab) view.tab = t.dataset.tab;
+  if (t.dataset.itab) { view.itab = t.dataset.itab; renderInfo(); }
+  if (t.dataset.sel !== undefined) { view.sel = Number(t.dataset.sel); view.cellsAt = 0; if (narrow()) view.tab = 'block'; renderBlockPane(); }
+  if (t.dataset.step) { view.sel += Number(t.dataset.step); view.cellsAt = 0; renderBlockPane(); }
+  renderTabs();
+}
+
+// shared with the block, transaction and list views (blocks.js)
 window.Ex = { get, rate, vbytes, wbytes, dur, stamp, fillPct, hueOf, paint, kv, meter, tile, searchHtml, bindSearch };
 
 function mount(root) {
+  view.centered = false; view.cells = null; view.cellsKey = ''; view.cellsAt = 0; view.pick = null;
   root.innerHTML = TEMPLATE();
   Ex.bindSearch(root);
-  view.centered = false;
+  on(root, 'click', onClick);
+  bindCanvas();
+  renderTabs();
   boot();
 }
 function unmount() {
   if (source) { source.close(); source = null; }
+  if (ro) { ro.disconnect(); ro = null; }
   view.live = false;
   timers.splice(0).forEach(clearInterval);
   offs.splice(0).forEach((f) => f());
