@@ -159,7 +159,7 @@ Mempool explorer, mempool.space compatible API
 - All `/api/` paths except the registry callback `/api/pool/` count against the per-IP request limit.
 
 Mempool explorer, more languages
-- The explorer is translated to Turkish, Spanish and French (`ui/lang/tr.js`, `es.js`, `fr.js`, 369 texts each, same keys as the German file). The browser language picks one on the first visit, the select next to the clock changes it; a missing text falls back to English.
+- The explorer is translated to Turkish, Spanish, French, Italian, Portuguese, Dutch, Polish and Russian (`ui/lang/<code>.js`, 369 texts each, same keys as the German file). The browser language picks one on the first visit, the select next to the clock changes it; a missing text falls back to English.
 
 Mempool explorer, narrow screens
 - The status line wraps onto several rows on a phone instead of scrolling sideways with a hidden scrollbar, so no item is cut off.
