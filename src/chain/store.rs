@@ -38,6 +38,19 @@ pub struct BlockRows {
     pub addr_tx: Vec<(String, u32, String, i64)>,
 }
 
+/// A transaction the mempool dropped because another one took its inputs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Replaced {
+    pub txid: String,
+    pub by: String,
+    pub time: i64,
+    pub fee: i64,
+    pub vsize: u64,
+    pub by_fee: i64,
+    pub by_vsize: u64,
+    pub signalled: bool,
+}
+
 pub struct Store {
     db: Mutex<Connection>,
 }
@@ -46,6 +59,9 @@ const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS blocks(height INTEGER PRIMARY KEY, hash TEXT NOT NULL, time INTEGER NOT NULL, size INTEGER, weight INTEGER, ntx INTEGER, fees INTEGER, subsidy INTEGER,
   median REAL, low REAL, high REAL, tag TEXT, difficulty REAL, pq_out INTEGER, pq_spends INTEGER, indexed INTEGER NOT NULL, cb_addr TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS stale(hash TEXT PRIMARY KEY, height INTEGER NOT NULL, time INTEGER NOT NULL, ntx INTEGER, fees INTEGER, tag TEXT, cb_addr TEXT, seen INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS replaced(txid TEXT PRIMARY KEY, by TEXT NOT NULL, time INTEGER NOT NULL, fee INTEGER, vsize INTEGER, by_fee INTEGER, by_vsize INTEGER, signalled INTEGER NOT NULL) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS replaced_by ON replaced(by);
+CREATE INDEX IF NOT EXISTS replaced_time ON replaced(time);
 CREATE TABLE IF NOT EXISTS pool_attr(hash TEXT PRIMARY KEY, name TEXT NOT NULL, time INTEGER NOT NULL) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS blocks_t ON blocks(time);
 CREATE TABLE IF NOT EXISTS mempool_stats(time INTEGER PRIMARY KEY, count INTEGER NOT NULL, vsize INTEGER NOT NULL, fees INTEGER NOT NULL);
@@ -299,6 +315,42 @@ impl Store {
         Ok(rows)
     }
 
+    /// Records a replaced transaction and forgets replacements older than `keep_from`.
+    pub fn put_replaced(&self, r: &Replaced, keep_from: i64) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        db.execute(
+            "INSERT OR REPLACE INTO replaced(txid, by, time, fee, vsize, by_fee, by_vsize, signalled) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
+            params![r.txid, r.by, r.time, r.fee, r.vsize as i64, r.by_fee, r.by_vsize as i64, r.signalled as i64],
+        )?;
+        db.execute("DELETE FROM replaced WHERE time < ?", [keep_from])?;
+        Ok(())
+    }
+
+    fn replaced_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
+        let (txid, by): (String, String) = (r.get(0)?, r.get(1)?);
+        let (time, fee, vsize, by_fee, by_vsize, signalled): (i64, Option<i64>, Option<i64>, Option<i64>, Option<i64>, i64) = (r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?);
+        Ok(json!({"txid": txid, "by": by, "time": time, "fee": fee, "vsize": vsize, "byFee": by_fee, "byVsize": by_vsize, "signalled": signalled != 0}))
+    }
+
+    pub fn replaced_list(&self, limit: i64) -> Result<Vec<Value>> {
+        let db = self.db.lock().unwrap();
+        let mut q = db.prepare_cached("SELECT txid, by, time, fee, vsize, by_fee, by_vsize, signalled FROM replaced ORDER BY time DESC LIMIT ?")?;
+        let rows = q.query_map([limit], Self::replaced_json)?.collect::<std::result::Result<_, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn replaced_of(&self, txid: &str) -> Result<Option<Value>> {
+        let db = self.db.lock().unwrap();
+        Ok(db.query_row("SELECT txid, by, time, fee, vsize, by_fee, by_vsize, signalled FROM replaced WHERE txid = ?", [txid], Self::replaced_json).optional()?)
+    }
+
+    pub fn replaces(&self, by: &str) -> Result<Vec<Value>> {
+        let db = self.db.lock().unwrap();
+        let mut q = db.prepare_cached("SELECT txid, by, time, fee, vsize, by_fee, by_vsize, signalled FROM replaced WHERE by = ? ORDER BY time DESC LIMIT 50")?;
+        let rows = q.query_map([by], Self::replaced_json)?.collect::<std::result::Result<_, _>>()?;
+        Ok(rows)
+    }
+
     /// Remembers which pool a block hash was attributed to (kept by hash, so a reorg cannot move it to another block).
     pub fn set_pool(&self, hash: &str, name: &str, now: i64) -> Result<()> {
         self.db.lock().unwrap().execute("INSERT OR REPLACE INTO pool_attr(hash, name, time) VALUES(?, ?, ?)", params![hash, name, now])?;
@@ -380,6 +432,14 @@ mod tests {
         let (_, m) = s.miners(0).unwrap();
         assert!(m.iter().all(|r| r["key"] != "Elektron PPLNS Pool"));
         assert_eq!(s.pools(10).unwrap().len(), 2);
+        let r = Replaced { txid: "old".into(), by: "new".into(), time: 100, fee: 1000, vsize: 200, by_fee: 3000, by_vsize: 210, signalled: false };
+        s.put_replaced(&r, 0).unwrap();
+        assert_eq!(s.replaced_list(5).unwrap().len(), 1);
+        assert_eq!(s.replaced_of("old").unwrap().unwrap()["by"], "new");
+        assert_eq!(s.replaces("new").unwrap()[0]["signalled"], false);
+        assert!(s.replaced_of("nope").unwrap().is_none());
+        s.put_replaced(&Replaced { txid: "older".into(), time: 50, ..r.clone() }, 60).unwrap();
+        assert_eq!(s.replaced_list(5).unwrap().len(), 1);
         let st = s.stale(10).unwrap();
         assert_eq!(st.len(), 3);
         assert!(st.iter().any(|b| b["hash"] == "h1" && b["height"] == 1));

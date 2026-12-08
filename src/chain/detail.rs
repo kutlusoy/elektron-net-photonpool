@@ -320,7 +320,16 @@ impl Chain {
                 }
             }
         }
-        let raw = raw.ok_or(DetailError::NotFound)?;
+        let Some(raw) = raw else {
+            let id = txid.clone();
+            return match self.store.is_some().then(|| self.store_call(move |s| s.replaced_of(&id))) {
+                Some(f) => match f.await.ok().flatten() {
+                    Some(r) => Ok(json!({"txid": txid, "replaced": r})),
+                    None => Err(DetailError::NotFound),
+                },
+                None => Err(DetailError::NotFound),
+            };
+        };
         let mut v = tx_json(&raw);
         v["hex"] = raw["hex"].clone();
 
@@ -351,15 +360,77 @@ impl Chain {
                     if v["fee"].is_null() {
                         v["fee"] = json!(lep(&e["fees"]["base"]));
                     }
+                    if v["feeRate"].is_null() {
+                        if let (Some(f), Some(vs)) = (v["fee"].as_i64(), v["vsize"].as_u64().filter(|x| *x > 0)) {
+                            v["feeRate"] = json!(f as f64 / vs as f64);
+                        }
+                    }
+                    let cluster = self.cluster(&txid, &e, v["fee"].as_i64(), v["vsize"].as_u64()).await;
                     v["mempool"] = json!({
-                        "firstSeen": e["time"], "height": e["height"], "replaceable": e["bip125-replaceable"], "depends": e["depends"], "spentBy": e["spentby"],
+                        "cluster": cluster,
+                        "firstSeen": e["time"], "height": e["height"], "replaceable": super::pending::signals_rbf(&raw, &e), "depends": e["depends"], "spentBy": e["spentby"],
                         "ancestors": {"count": e["ancestorcount"], "size": e["ancestorsize"], "fees": lep(&e["fees"]["ancestor"])},
                         "descendants": {"count": e["descendantcount"], "size": e["descendantsize"], "fees": lep(&e["fees"]["descendant"])},
                     });
                 }
             }
         }
+        if self.store.is_some() {
+            let id = txid.clone();
+            let list = self.store_call(move |s| s.replaces(&id)).await.unwrap_or_default();
+            if !list.is_empty() {
+                v["replaces"] = json!(list);
+            }
+        }
         Ok(v)
+    }
+
+    /// The package around an unconfirmed transaction: its ancestors and descendants and the fee rate it is mined at (approximate).
+    /// A parent is lifted to the rate of its descendant package, a child is held back by its ancestor package.
+    async fn cluster(&self, txid: &str, entry: &Value, fee: Option<i64>, vsize: Option<u64>) -> Value {
+        let list = |v: Value| -> Vec<Value> {
+            let mut out: Vec<Value> = v
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(id, e)| {
+                    let (f, vs) = (lep(&e["fees"]["base"]).unwrap_or(0), e["vsize"].as_u64().unwrap_or(0));
+                    json!({"txid": id, "fee": f, "vsize": vs, "rate": if vs > 0 { f as f64 / vs as f64 } else { 0.0 }})
+                })
+                .collect();
+            out.sort_by(|a, b| b["rate"].as_f64().partial_cmp(&a["rate"].as_f64()).unwrap_or(std::cmp::Ordering::Equal).then(a["txid"].as_str().cmp(&b["txid"].as_str())));
+            out.truncate(25);
+            out
+        };
+        let (anc, desc) = (entry["ancestorcount"].as_u64().unwrap_or(1), entry["descendantcount"].as_u64().unwrap_or(1));
+        let (a, d) = if anc > 1 || desc > 1 {
+            tokio::join!(
+                async { if anc > 1 { self.rpc("getmempoolancestors", json!([txid, true])).await.ok() } else { None } },
+                async { if desc > 1 { self.rpc("getmempooldescendants", json!([txid, true])).await.ok() } else { None } }
+            )
+        } else {
+            (None, None)
+        };
+        let rate_of = |f: Option<i64>, s: Option<u64>| match (f, s) {
+            (Some(f), Some(s)) if s > 0 => Some(f as f64 / s as f64),
+            _ => None,
+        };
+        let own = rate_of(fee, vsize);
+        let anc_rate = rate_of(lep(&entry["fees"]["ancestor"]), entry["ancestorsize"].as_u64());
+        let desc_rate = rate_of(lep(&entry["fees"]["descendant"]), entry["descendantsize"].as_u64());
+        let mut effective = own;
+        if desc > 1 {
+            effective = effective.zip(desc_rate).map(|(o, d)| o.max(d)).or(effective);
+        }
+        if anc > 1 {
+            effective = effective.zip(anc_rate).map(|(e, a)| e.min(a)).or(effective);
+        }
+        json!({"ancestors": a.map(list).unwrap_or_default(), "descendants": d.map(list).unwrap_or_default(), "ownRate": own, "ancestorRate": anc_rate, "descendantRate": desc_rate, "effectiveRate": effective})
+    }
+
+    /// The newest replaced transactions.
+    pub async fn replaced(&self) -> Value {
+        json!(self.store_call(|s| s.replaced_list(100)).await.unwrap_or_default())
     }
 
     /// The address as the index knows it. The index covers the blocks the node still has, so the figures are those of that window.

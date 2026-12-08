@@ -55,6 +55,7 @@ pub fn routes(chain: Arc<Chain>) -> Router {
         .route("/explorer/v1/graphs", get(|State(c): State<Arc<Chain>>, Query(q): Query<HashMap<String, String>>| async move { reply(c.graphs(q.get("range").map(String::as_str).unwrap_or("1d")).await) }))
         .route("/explorer/v1/graphs/mempool", get(|State(c): State<Arc<Chain>>, Query(q): Query<HashMap<String, String>>| async move { reply(c.mempool_graph(q.get("range").map(String::as_str).unwrap_or("1d")).await) }))
         .route("/explorer/v1/mining", get(|State(c): State<Arc<Chain>>, Query(q): Query<HashMap<String, String>>| async move { reply(c.mining(q.get("range").map(String::as_str).unwrap_or("1d")).await) }))
+        .route("/explorer/v1/rbf", get(|State(c): State<Arc<Chain>>| async move { Json(c.replaced().await) }))
         .route("/explorer/v1/chaintips", get(|State(c): State<Arc<Chain>>| async move { Json(c.chain_tips().await) }))
         .route("/explorer/v1/pq/blocks", get(|State(c): State<Arc<Chain>>, Query(q): Query<HashMap<String, String>>| async move {
             let from = q.get("from").and_then(|s| s.parse().ok()).unwrap_or_else(|| c.snapshot().c.tip.height.saturating_sub(60));
@@ -224,7 +225,7 @@ pub async fn serve_standalone(cfg: Config, chain: Arc<Chain>) -> Result<()> {
     let playlist = music.clone();
     let gate = Gate { limiter: Arc::new(Limiter::new(cfg.public.rate_per_min)), trust_proxy: cfg.public.trust_proxy };
     let app = routes(chain)
-        .merge(crate::public::assets(&cfg.api.ui_dir, &["/", "/block/*id", "/tx/*txid", "/blocks", "/mempool-block/*n", "/address/*addr", "/mining", "/graphs"]))
+        .merge(crate::public::assets(&cfg.api.ui_dir, &["/", "/block/*id", "/tx/*txid", "/blocks", "/mempool-block/*n", "/address/*addr", "/mining", "/graphs", "/rbf"]))
         .route("/music/playlist.json", get(move || crate::music::playlist_response(playlist.clone())))
         .nest_service("/music", crate::music::files(music))
         .layer(middleware::from_fn_with_state(gate, guard));

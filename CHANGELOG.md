@@ -132,5 +132,9 @@ Mempool explorer, unconfirmed transactions of an address
 - The address page has an UNCONFIRMED box (transaction, first seen, fee rate, change, RBF marker) and a "pending change" line in the balance box; it refreshes every 10 s and reloads the history when a transaction confirms. `GET /explorer/v1/address/<address>` carries `pending`.
 - A background table follows the mempool (new transactions read once, mined or dropped ones leave, at most 30 reads per 2 s, nothing above 50,000 transactions) and only runs with the address index. While it is still catching up the page says how far it is.
 
+Mempool explorer, RBF and CPFP
+- Replaced transactions: a transaction that leaves the mempool unmined while another one spends its inputs is recorded (30 days, table `replaced`). New page `/rbf` (menu REPLACED) and `GET /explorer/v1/rbf`; a replaced transaction opens with the old and the new fee rate and the replacement, a replacing transaction lists what it replaced, and full RBF (the old one did not signal) is marked. Signalling is read from the input sequences where the node no longer reports `bip125-replaceable`.
+- CPFP: the transaction page of an unconfirmed transaction lists its ancestors and descendants with their fee rates and shows the own, the package and the effective fee rate (`mempool.cluster`). The fee rate of mempool transactions is now filled in, so the projected-block estimate works for them.
+
 Known limits
 - No real ASIC hardware test yet (first one: Bitaxe, see `doc-elektron/guideline-release-and-bitaxe-test.md`), Stratum V2 not implemented, no mainnet-scale benchmark, Docker images not yet built in CI.

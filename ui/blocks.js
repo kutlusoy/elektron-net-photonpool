@@ -235,7 +235,7 @@ Views.tx = (() => {
     ].join('')}</div></section>` + (m ? `<section class="xb" aria-label="Mempool">${h2('MEMPOOL')}<div>${[
       kv(T('first seen'), stamp(m.firstSeen) + ' (' + T('{t} ago', { t: dur(Date.now() / 1000 - m.firstSeen) }) + ')'), kv(T('replaceable (RBF)'), m.replaceable ? T('yes') : T('no'), m.replaceable ? 'warn' : ''),
       kv(T('ancestors'), `${num(m.ancestors.count)} (${num(m.ancestors.size)} vB)`), kv(T('descendants'), `${num(m.descendants.count)} (${num(m.descendants.size)} vB)`),
-    ].join('')}<p class="dim">${esc(T('depends on'))}</p>${rel(m.depends)}<p class="dim">${esc(T('spent by'))}</p>${rel(m.spentBy)}</div></section>` : '') + (t.pq ? pqBox(t.pq, t.flags) : '');
+    ].join('')}<p class="dim">${esc(T('depends on'))}</p>${rel(m.depends)}<p class="dim">${esc(T('spent by'))}</p>${rel(m.spentBy)}</div></section>` : '') + (t.pq ? pqBox(t.pq, t.flags) : '') + cpfpBox() + replacesBox();
     paint($('#t-boxes'));
     paint($('#t-head'));
   }
@@ -247,7 +247,43 @@ Views.tx = (() => {
     $('#t-rawbody').innerHTML = `${ins}${outs}<details><summary>${esc(T('raw transaction hex'))}</summary><p class="hash raw">${esc(t.hex || '')}</p>${t.hex ? copyBtn(t.hex) : ''}</details>`;
   }
 
+  const pctMore = (a, b) => (a > 0 ? '+' + Math.round((b / a - 1) * 100) + '%' : '');
+  const frate = (f, v) => (v > 0 ? rate(f / v) + ' l/vB' : '-');
+
+  function replacedView() {
+    const r = t.replaced;
+    document.title = pageTitle(T('Transaction') + ' ' + short(t.txid, 8, 4));
+    $('#t-head').innerHTML = `<h1 class="xh"><span>${esc(T('TRANSACTION'))}</span></h1>${hashRow('txid', t.txid)}<p class="stat"><span class="state err">${esc(T('REPLACED'))}</span> <span class="dim">${esc(T('{t} ago', { t: dur(Date.now() / 1000 - r.time) }))}</span></p>`;
+    $('#t-boxes').innerHTML = `<section class="xb xw stale">${h2('REPLACED TRANSACTION')}<div><p class="warn">${esc(T('The mempool dropped this transaction because another one spends the same inputs and pays more.'))}</p>${[
+      kv(T('replaced by'), `<span class="hash">${lnk('/tx/' + r.by, r.by)}</span>`),
+      kv(T('old fee rate'), `${frate(r.fee, r.vsize)} (${elek(r.fee)})`), kv(T('new fee rate'), `<span class="hl">${frate(r.byFee, r.byVsize)} (${elek(r.byFee)})</span> ${esc(pctMore(r.fee / Math.max(1, r.vsize), r.byFee / Math.max(1, r.byVsize)))}`),
+      kv(T('signalled RBF'), r.signalled ? T('yes') : T('no, replaced under full RBF'), r.signalled ? '' : 'warn'),
+    ].join('')}</div></section>`;
+    $('#t-flow').hidden = true;
+    $('#t-raw').hidden = true;
+    $('#statusline').innerHTML = `<span class="err">${esc(T('status'))} <b>${esc(T('replaced'))}</b></span>`;
+  }
+
+  function cpfpBox() {
+    const c = t.mempool && t.mempool.cluster;
+    if (!c || (!c.ancestors.length && !c.descendants.length)) return '';
+    const row = (kind, x) => `<tr><td data-label="txid">${lnk('/tx/' + x.txid, short(x.txid, 10, 8))}</td><td data-label="${esc(T('relation'))}">${esc(T(kind))}</td><td data-label="${esc(T('fee rate'))}">${esc(rate(x.rate))} l/vB</td><td data-label="${esc(T('virtual size'))}">${num(x.vsize)} vB</td></tr>`;
+    const rows = c.ancestors.map((x) => row('ancestor', x)).join('') + c.descendants.map((x) => row('descendant', x)).join('');
+    const pkg = (v) => (v == null ? '-' : rate(v) + ' l/vB');
+    return `<section class="xb xw" aria-label="CPFP">${h2('CPFP', 'package of parents and children in the mempool')}<div>${[
+      kv(T('own fee rate'), pkg(c.ownRate)), c.ancestors.length ? kv(T('with its ancestors'), pkg(c.ancestorRate)) : '', c.descendants.length ? kv(T('with its descendants'), pkg(c.descendantRate)) : '',
+      kv(T('effective fee rate'), `<span class="hl">${pkg(c.effectiveRate)}</span> <em class="dim">${esc(T('(approximate, what a miner sees)'))}</em>`),
+    ].join('')}<table class="xt"><thead><tr><th>txid</th><th>${esc(T('relation'))}</th><th>${esc(T('fee rate'))}</th><th>${esc(T('virtual size'))}</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+  }
+
+  function replacesBox() {
+    if (!t.replaces || !t.replaces.length) return '';
+    const rows = t.replaces.map((r) => `<tr><td data-label="txid">${lnk('/tx/' + r.txid, short(r.txid, 10, 8))}</td><td data-label="${esc(T('old fee rate'))}">${frate(r.fee, r.vsize)}</td><td data-label="${esc(T('new fee rate'))}">${frate(r.byFee, r.byVsize)}</td><td data-label="${esc(T('signalled RBF'))}">${r.signalled ? T('yes') : T('no')}</td></tr>`).join('');
+    return `<section class="xb xw" aria-label="${esc(T('Replaced transactions'))}">${h2('REPLACES', 'transactions this one took the place of')}<div><table class="xt"><thead><tr><th>txid</th><th>${esc(T('old fee rate'))}</th><th>${esc(T('new fee rate'))}</th><th>${esc(T('signalled RBF'))}</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+  }
+
   function render() {
+    if (t.replaced) { replacedView(); return; }
     document.title = pageTitle(T('Transaction') + ' ' + short(t.txid, 8, 4));
     head();
     flowBox();
@@ -262,7 +298,7 @@ Views.tx = (() => {
     try {
       const q = hint ? '?block=' + encodeURIComponent(hint) : '';
       t = await get('/tx/' + encodeURIComponent(id) + q);
-      if (!t.status.confirmed) { try { proj = await get('/mempool/blocks'); } catch (_) { proj = null; } }
+      if (t.status && !t.status.confirmed) { try { proj = await get('/mempool/blocks'); } catch (_) { proj = null; } }
       render();
     } catch (e) {
       if (first) {
@@ -281,7 +317,7 @@ Views.tx = (() => {
     copyHandler(root, offs);
     Modules.ready.then(() => load(true));
     // an unconfirmed or young transaction follows the chain
-    timers.push(setInterval(() => { if (t && (!t.status.confirmed || t.status.confirmations < 6)) load(false); }, 10000));
+    timers.push(setInterval(() => { if (t && !t.replaced && (!t.status.confirmed || t.status.confirmations < 6)) load(false); }, 10000));
   }
   function unmount() { timers.splice(0).forEach(clearInterval); offs.splice(0).forEach((f) => f()); }
   return { mount, unmount };
@@ -411,6 +447,47 @@ Views.address = (() => {
     $('#a-head').innerHTML = `<h1 class="xh"><span>${esc(T('ADDRESS'))}</span>${isPq(addr) ? pqTag() : ''}</h1>${hashRow(T('address'), addr)}`;
     Modules.ready.then(() => load(true));
     timers.push(setInterval(() => load(false), 10000));
+  }
+  function unmount() { timers.splice(0).forEach(clearInterval); offs.splice(0).forEach((f) => f()); }
+  return { mount, unmount };
+})();
+
+/* ---------- replaced transactions ---------- */
+Views.rbf = (() => {
+  const offs = [], timers = [];
+  const TEMPLATE = () => `<div class="statusline" id="statusline" role="status" aria-live="off"></div>
+    <main class="ex">
+      ${Ex.searchHtml()}
+      <h1 class="xh"><span>${esc(T('REPLACED TRANSACTIONS'))}</span></h1>
+      <p class="dim">${esc(T('Transactions the mempool dropped because another one spends the same inputs and pays more (RBF). The explorer records them from the moment it runs.'))}</p>
+      <section class="xb xw" aria-label="${esc(T('Replaced transactions'))}">${h2('REPLACED', 'newest first', 'r-count')}<div id="r-body"></div></section>
+    </main>`;
+
+  const frate = (f, v) => (v > 0 ? rate(f / v) : '-');
+  async function load() {
+    try {
+      const list = await get('/rbf');
+      $('#r-count').textContent = num(list.length);
+      $('#r-body').innerHTML = list.length
+        ? `<table class="xt"><thead><tr>${['old tx', 'replaced', 'new tx', 'old fee rate', 'new fee rate', 'fee gain', 'signalled RBF'].map((c) => `<th>${esc(T(c))}</th>`).join('')}</tr></thead><tbody>${list.map((r) => `<tr>
+          <td data-label="${esc(T('old tx'))}">${lnk('/tx/' + r.txid, short(r.txid, 10, 8))}</td>
+          <td data-label="${esc(T('replaced'))}">${esc(T('{t} ago', { t: ago(r.time) }))}</td>
+          <td data-label="${esc(T('new tx'))}">${lnk('/tx/' + r.by, short(r.by, 10, 8))}</td>
+          <td data-label="${esc(T('old fee rate'))}">${frate(r.fee, r.vsize)} l/vB</td>
+          <td data-label="${esc(T('new fee rate'))}"><span class="hl">${frate(r.byFee, r.byVsize)} l/vB</span></td>
+          <td data-label="${esc(T('fee gain'))}">+${coins(Math.max(0, (r.byFee || 0) - (r.fee || 0)))}</td>
+          <td data-label="${esc(T('signalled RBF'))}">${r.signalled ? esc(T('yes')) : `<em class="regtag" title="${esc(T('replaced under full RBF'))}">FULL RBF</em>`}</td></tr>`).join('')}</tbody></table>`
+        : `<p class="dim">${esc(T('no replaced transactions recorded yet'))}</p>`;
+    } catch (e) { $('#r-body').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  }
+
+  function mount(root) {
+    chrome();
+    document.title = pageTitle(T('Replaced transactions'));
+    root.innerHTML = TEMPLATE();
+    Ex.bindSearch(root);
+    Modules.ready.then(() => { const i = Modules.info || {}; $('#statusline').innerHTML = `<span>${esc(T('net'))} <b>${esc(i.network || '')}</b></span>`; load(); });
+    timers.push(setInterval(load, 15000));
   }
   function unmount() { timers.splice(0).forEach(clearInterval); offs.splice(0).forEach((f) => f()); }
   return { mount, unmount };

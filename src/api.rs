@@ -50,6 +50,7 @@ pub fn router(pool: Arc<Pool>, chain: Option<Arc<crate::chain::Chain>>) -> Route
         .route_service("/address/*addr", ServeFile::new(shell.clone()))
         .route_service("/mining", ServeFile::new(shell.clone()))
         .route_service("/graphs", ServeFile::new(shell.clone()))
+        .route_service("/rbf", ServeFile::new(shell.clone()))
         .route_service("/mempool-block/*n", ServeFile::new(shell.clone()))
         .route_service("/miner/*address", ServeFile::new(shell))
         .fallback_service(ServeDir::new(ui))

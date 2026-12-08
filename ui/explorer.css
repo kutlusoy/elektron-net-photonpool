@@ -263,7 +263,7 @@ a.addr:hover, a.addr:focus-visible { text-decoration: underline dotted; }
 .share { white-space: nowrap; }
 .share .meter { display: inline-grid; width: 96px; vertical-align: middle; margin: 0 6px 0 0; }
 @media (max-width: 720px) { .gg { grid-template-columns: minmax(0, 1fr); } .gwrap { height: 160px; } }
-@media (max-width: 720px) { .share { white-space: normal; } .share .meter { width: 64px; } .xt td { min-width: 0; overflow-wrap: anywhere; } }
+@media (max-width: 720px) { .share { white-space: normal; } .share .meter { width: 64px; } .xt td { min-width: 0; overflow-wrap: anywhere; white-space: normal; } }
 
 .poolname { color: var(--c1); text-shadow: 0 0 8px color-mix(in srgb, var(--c1) 45%, transparent); font-weight: 600; }
 .tile dd.poolname { overflow: hidden; text-overflow: ellipsis; max-width: 11ch; }
@@ -293,3 +293,4 @@ a.addr:hover, a.addr:focus-visible { text-decoration: underline dotted; }
 .forkchip { font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .08em; color: var(--c2); border: 1px solid var(--c2); padding: 0 4px; white-space: nowrap; }
 .xb.stale { border-color: var(--c2); }
 .xb.stale h2 span { color: var(--c2); text-shadow: 0 0 10px var(--c2); }
+.xg > .xb.xw { grid-column: 1 / -1; }
