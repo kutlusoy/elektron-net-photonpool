@@ -512,3 +512,12 @@ body[data-theme="candy"] .prompt { background: rgba(16, 6, 32, .5); }
 
 .pgb { color: var(--c1); text-decoration: none; border-bottom: 1px dotted var(--line); cursor: pointer; }
 .pgb:hover, .pgb:focus-visible { color: var(--c3); border-bottom-color: var(--c3); outline: none; }
+
+.grid.mem { grid-template-columns: 1.2fr 1fr 1fr; grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "chain mempool fees" "feehist feehist feehist"; }
+.p-chain { grid-area: chain; } .p-mempool { grid-area: mempool; } .p-fees { grid-area: fees; } .p-feehist { grid-area: feehist; }
+@media (max-width: 1100px) {
+  .grid.mem { grid-template-columns: 1fr 1fr; grid-template-areas: "chain mempool" "fees fees" "feehist feehist"; grid-template-rows: none; }
+}
+@media (max-width: 720px) {
+  .grid.mem { grid-template-columns: 1fr; grid-template-areas: "chain" "mempool" "fees" "feehist"; }
+}

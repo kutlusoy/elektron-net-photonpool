@@ -139,12 +139,25 @@ const Themes = (() => {
 })();
 
 
-/* footer: the release name (v<node>-p<pool>) comes from the pool */
+/* what this instance runs: the explorer module answers /explorer/v1/info (404 on a pool-only instance), its "modules" say whether the pool is part of it */
+const Modules = (() => {
+  const m = { pool: true, explorer: false, info: null };
+  m.ready = fetch('/explorer/v1/info', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((j) => {
+    if (j) { m.explorer = true; m.pool = (j.modules || []).includes('pool'); m.info = j; }
+    return m;
+  });
+  return m;
+})();
+
+/* footer: the release name (v<node>-p<pool>) comes from the pool or the explorer */
 (function () {
   const el = document.getElementById('release');
   if (!el) return;
   const take = (j) => { const r = j && (j.release || (j.pool && j.pool.release)); if (r) el.textContent = 'Photon Pool ' + r; return !!r; };
-  fetch('/public/v1/pool', { cache: 'no-store' }).then((r) => r.json()).then(take).catch(() => {}).then(() => { if (el.textContent === 'Photon Pool') return fetch('/api/v1/summary', { cache: 'no-store' }).then((r) => r.json()).then(take).catch(() => {}); });
+  Modules.ready.then((m) => {
+    if (!m.pool) return take(m.info);
+    return fetch('/public/v1/pool', { cache: 'no-store' }).then((r) => r.json()).then(take).catch(() => {}).then(() => { if (el.textContent === 'Photon Pool') return fetch('/api/v1/summary', { cache: 'no-store' }).then((r) => r.json()).then(take).catch(() => {}); });
+  });
 })();
 
 
