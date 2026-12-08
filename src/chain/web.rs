@@ -27,6 +27,9 @@ pub fn routes(chain: Arc<Chain>) -> Router {
     Router::new()
         .route("/explorer/v1/info", get(|State(c): State<Arc<Chain>>| async move { Json(info_view(&c, &c.snapshot().c)) }))
         .route("/explorer/v1/mempool", get(|State(c): State<Arc<Chain>>| async move { Json(mempool_view(&c.snapshot().c)) }))
+        .route("/explorer/v1/mempool/blocks", get(|State(c): State<Arc<Chain>>| async move { Json(projected_view(&c.snapshot().c)) }))
+        .route("/explorer/v1/blocks", get(|State(c): State<Arc<Chain>>| async move { Json(recent_view(&c.snapshot().c)) }))
+        .route("/explorer/v1/difficulty", get(|State(c): State<Arc<Chain>>| async move { Json(difficulty_view(&c.snapshot().c)) }))
         .route("/explorer/v1/fees", get(|State(c): State<Arc<Chain>>| async move { Json(fees_view(&c.snapshot().c)) }))
         .route("/explorer/v1/events", get(events))
         .with_state(chain)
@@ -50,13 +53,45 @@ fn mempool_view(s: &Content) -> Value {
     })
 }
 
+fn projected_view(s: &Content) -> Value {
+    let max = super::model::BLOCK_WEIGHT;
+    let blocks: Vec<Value> = s.mempool.projected.iter().map(|b| {
+        json!({"nTx": b.n_tx, "weight": b.weight, "fill": b.weight as f64 / max as f64, "totalFees": b.fees, "medianFee": b.median, "feeRange": [b.low, b.high]})
+    }).collect();
+    let r = &s.mempool.rest;
+    json!({"maxWeight": max, "blocks": blocks, "rest": {"nTx": r.n_tx, "weight": r.weight, "totalFees": r.fees}})
+}
+
+fn recent_view(s: &Content) -> Value {
+    let max = super::model::BLOCK_WEIGHT + 8_000;
+    Value::Array(s.recent.iter().rev().map(|b| {
+        json!({"height": b.height, "hash": b.hash, "time": b.time, "nTx": b.txs, "size": b.size, "weight": b.weight, "fill": b.weight as f64 / max as f64,
+               "totalFees": b.fees, "subsidy": b.subsidy, "medianFee": b.median, "feeRange": [b.low, b.high]})
+    }).collect())
+}
+
+fn difficulty_view(s: &Content) -> Value {
+    use super::blocks::{subsidy, BLOCK_SPACING, EPOCH_BLOCKS, HALVING_INTERVAL};
+    let e = &s.epoch;
+    let h = s.tip.height;
+    let next_halving = (h / HALVING_INTERVAL + 1) * HALVING_INTERVAL;
+    json!({
+        "difficulty": s.difficulty,
+        "epoch": {"startHeight": e.start_height, "blocksIn": e.blocks_in, "blocksTotal": EPOCH_BLOCKS, "progress": e.blocks_in as f64 / EPOCH_BLOCKS as f64,
+                  "changePct": e.change_pct, "estTime": e.est_time, "remainingBlocks": EPOCH_BLOCKS - e.blocks_in},
+        "halving": {"subsidy": subsidy(h), "nextSubsidy": subsidy(next_halving), "nextHeight": next_halving, "remainingBlocks": next_halving - h,
+                    "estTime": s.tip.time + (next_halving - h) as u64 * BLOCK_SPACING},
+    })
+}
+
 fn fees_view(s: &Content) -> Value {
     let f = &s.fees;
     json!({"fastestFee": f.fastest, "halfHourFee": f.half_hour, "hourFee": f.hour, "economyFee": f.economy, "minimumFee": f.minimum, "estimated": f.estimated})
 }
 
 fn snapshot_event(c: &Chain, s: &Snapshot) -> Value {
-    json!({"seq": s.seq, "info": info_view(c, &s.c), "mempool": mempool_view(&s.c), "fees": fees_view(&s.c)})
+    json!({"seq": s.seq, "info": info_view(c, &s.c), "mempool": mempool_view(&s.c), "fees": fees_view(&s.c),
+           "projected": projected_view(&s.c), "blocks": recent_view(&s.c), "difficulty": difficulty_view(&s.c)})
 }
 
 /// Counts an open event stream and gives the slot back when the stream is dropped.

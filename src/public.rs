@@ -157,6 +157,7 @@ pub fn harden(resp: &mut Response) {
 /// Static files of the web UI that a public listener serves (explicit list: the operator script ops.js is never among them).
 const ASSETS: &[(&str, &str, &str)] = &[
     ("/style.css", "style.css", "text/css; charset=utf-8"),
+    ("/explorer.css", "explorer.css", "text/css; charset=utf-8"),
     ("/common.js", "common.js", "text/javascript; charset=utf-8"),
     ("/music.js", "music.js", "text/javascript; charset=utf-8"),
     ("/charts.js", "charts.js", "text/javascript; charset=utf-8"),
