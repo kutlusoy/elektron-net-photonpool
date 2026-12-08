@@ -340,6 +340,10 @@ Limits and consequences:
 4. Reorgs roll the index back with the block rows (section 3.4).
 5. Privacy: the explorer stores only public chain data. No request logs with addresses are kept.
 
+### 8.1 Broadcast
+
+`POST /explorer/v1/tx` takes a signed transaction as hex (plain body or `{"hex": ...}`, at most 400,000 hex characters) and hands it to the node with `sendrawtransaction`. The node decides with its own relay policy; its error code and message come back as a 400. `[explorer] broadcast = false` switches the endpoint and the page `/broadcast` off (`/explorer/v1/info` carries `broadcast`). The endpoint sits under the same per-IP rate limit as the rest of `/explorer/v1/`. Nothing about the transaction is stored by the explorer beyond what the mempool tracking already records.
+
 ## 9. Phases
 
 Status of 2a: the dashboard with the blocks strip and the projector, the block page, the transaction page, the search, `/blocks`, the SQLite store with the block history and the backfill of the retained window are built. The address index and address page (planned for 2c) are built as well. The theme, amount unit (ELEK or lepton) and time zone (UTC or local) switch is built too (`ui/prefs.js`, kept in localStorage). Of 2b the mining page, the graphs and the history survive-a-restart store are built; the registry names on blocks and in the miner ranking, chain tips and replaced blocks are built; pool pages, the difficulty and halving page and chain tips are open.

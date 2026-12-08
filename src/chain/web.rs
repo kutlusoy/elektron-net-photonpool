@@ -63,6 +63,7 @@ pub fn routes(chain: Arc<Chain>) -> Router {
             Json(c.pq_blocks(from).await)
         }))
         .route("/api/v1/pool-registry/report", post(pool_report))
+        .route("/explorer/v1/tx", post(broadcast))
         .route("/explorer/v1/events", get(events))
         .with_state(chain)
 }
@@ -90,6 +91,7 @@ fn info_view(c: &Chain, s: &Content) -> Value {
         "tip": {"height": s.tip.height, "hash": s.tip.hash, "time": s.tip.time},
         "pruneDepth": super::prune_depth(&c.network), "retentionFromHeight": Chain::retention_from(&c.network, s), "minDifficultyRule": super::min_difficulty_rule(&c.network),
         "index": index_view(c),
+        "broadcast": c.cfg.broadcast,
         "poolNames": {"enabled": c.pools.enabled, "pools": c.pools.pool_count()},
         "pq": {"activationHeight": c.cfg.pq_activation_height, "confirmations": super::PQ_CONFIRMATIONS, "active": c.pq_active(s.tip.height)},
     })
@@ -137,6 +139,29 @@ async fn pool_report(State(c): State<Arc<Chain>>, body: axum::body::Bytes) -> Re
         Err(ReportError::Bad(m)) => (StatusCode::BAD_REQUEST, Json(json!({"error": m}))).into_response(),
         Err(ReportError::Unknown) => (StatusCode::NOT_FOUND, Json(json!({"error": "pool is not in the registry"}))).into_response(),
         Err(ReportError::Off) => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error": "pool names are switched off"}))).into_response(),
+    }
+}
+
+/// A signed transaction as hex (plain body or `{"hex": ...}`) goes to the node; a refusal by the node is a 400 with its reason.
+async fn broadcast(State(c): State<Arc<Chain>>, body: axum::body::Bytes) -> Response {
+    use super::detail::BroadcastError;
+    if body.len() > super::detail::BROADCAST_MAX + 64 {
+        return (StatusCode::PAYLOAD_TOO_LARGE, Json(json!({"error": "transaction too large"}))).into_response();
+    }
+    let text = std::str::from_utf8(&body).unwrap_or("");
+    let hex = match serde_json::from_str::<Value>(text) {
+        Ok(v) => v["hex"].as_str().unwrap_or("").to_string(),
+        Err(_) => text.to_string(),
+    };
+    match c.broadcast(hex.trim()).await {
+        Ok(txid) => Json(json!({"txid": txid})).into_response(),
+        Err(BroadcastError::Off) => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error": "broadcasting is switched off on this instance"}))).into_response(),
+        Err(BroadcastError::Bad(m)) => (StatusCode::BAD_REQUEST, Json(json!({"error": m}))).into_response(),
+        Err(BroadcastError::Rejected { code, message }) => (StatusCode::BAD_REQUEST, Json(json!({"error": message, "code": code}))).into_response(),
+        Err(BroadcastError::Node(e)) => {
+            tracing::warn!("broadcast failed: {e:#}");
+            (StatusCode::BAD_GATEWAY, Json(json!({"error": "the node does not answer"}))).into_response()
+        }
     }
 }
 
@@ -234,7 +259,7 @@ pub async fn serve_standalone(cfg: Config, chain: Arc<Chain>) -> Result<()> {
     let playlist = music.clone();
     let gate = Gate { limiter: Arc::new(Limiter::new(cfg.public.rate_per_min)), trust_proxy: cfg.public.trust_proxy };
     let app = routes(chain)
-        .merge(crate::public::assets(&cfg.api.ui_dir, &["/", "/block/*id", "/tx/*txid", "/blocks", "/mempool-block/*n", "/address/*addr", "/mining", "/graphs", "/rbf", "/difficulty"]))
+        .merge(crate::public::assets(&cfg.api.ui_dir, &["/", "/block/*id", "/tx/*txid", "/blocks", "/mempool-block/*n", "/address/*addr", "/mining", "/graphs", "/rbf", "/difficulty", "/broadcast"]))
         .route("/music/playlist.json", get(move || crate::music::playlist_response(playlist.clone())))
         .nest_service("/music", crate::music::files(music))
         .layer(middleware::from_fn_with_state(gate, guard));

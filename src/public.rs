@@ -115,7 +115,7 @@ pub fn router(pool: Arc<Pool>, chain: Option<Arc<crate::chain::Chain>>) -> Route
         .merge(data_routes())
         .route("/api/pool/identity/confirm", get(identity_confirm))
         .route("/pool/identity/confirm", get(identity_confirm))
-        .merge(assets(&pool.cfg.api.ui_dir, &["/", "/pool", "/engine", "/ops", "/miner.html", "/miner", "/miner/*address", "/block/*id", "/tx/*txid", "/blocks", "/mempool-block/*n", "/address/*addr", "/mining", "/graphs", "/rbf", "/difficulty"]))
+        .merge(assets(&pool.cfg.api.ui_dir, &["/", "/pool", "/engine", "/ops", "/miner.html", "/miner", "/miner/*address", "/block/*id", "/tx/*txid", "/blocks", "/mempool-block/*n", "/address/*addr", "/mining", "/graphs", "/rbf", "/difficulty", "/broadcast"]))
         .route("/music/playlist.json", get(|State(s): State<St>| crate::music::playlist_response(crate::music::dir(&s.pool.cfg.api.music_dir, &s.pool.cfg.api.ui_dir))))
         .nest_service("/music", crate::music::files(crate::music::dir(&pool.cfg.api.music_dir, &pool.cfg.api.ui_dir)))
         .with_state(st.clone())

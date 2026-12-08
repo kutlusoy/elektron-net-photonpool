@@ -493,6 +493,56 @@ Views.rbf = (() => {
   return { mount, unmount };
 })();
 
+/* ---------- broadcast a signed transaction ---------- */
+Views.broadcast = (() => {
+  const offs = [];
+  const TEMPLATE = () => `<div class="statusline" id="statusline" role="status" aria-live="off"></div>
+    <main class="ex">
+      ${Ex.searchHtml()}
+      <h1 class="xh"><span>${esc(T('BROADCAST TRANSACTION'))}</span></h1>
+      <p class="dim">${esc(T('Send a signed transaction, as hex, to the network through this node. The node checks it with its own rules and refuses what it would not relay.'))}</p>
+      <section class="xb xw" aria-label="${esc(T('Broadcast'))}">${h2('RAW TRANSACTION', 'hex', 'b-len')}
+        <textarea id="b-hex" class="bx" rows="8" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="${esc(T('Signed transaction as hex'))}" placeholder="${esc(T('Signed transaction as hex'))}"></textarea>
+        <div class="more"><button type="button" id="b-send" disabled>${esc(T('BROADCAST'))}</button></div>
+        <div id="b-out" role="status" aria-live="polite"></div>
+      </section>
+    </main>`;
+
+  const clean = (s) => s.replace(/\s+/g, '');
+  const valid = (h) => h.length > 0 && h.length % 2 === 0 && /^[0-9a-fA-F]+$/.test(h);
+
+  async function send() {
+    const hex = clean($('#b-hex').value), out = $('#b-out'), btn = $('#b-send');
+    btn.disabled = true;
+    out.innerHTML = `<p class="dim">${esc(T('sending...'))}</p>`;
+    try {
+      const r = await fetch('/explorer/v1/tx', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: hex });
+      let j = {};
+      try { j = await r.json(); } catch (_) { /* no JSON body */ }
+      if (r.ok && j.txid) out.innerHTML = `<p class="ok">${esc(T('The node accepted the transaction.'))}</p><p>${lnk('/tx/' + j.txid, j.txid)}</p>`;
+      else out.innerHTML = `<p class="err">${esc(r.status === 429 ? T('Too many requests, try again in a moment.') : j.error || 'HTTP ' + r.status)}${j.code ? ` <span class="dim">(${esc(String(j.code))})</span>` : ''}</p>`;
+    } catch (e) { out.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+    btn.disabled = !valid(clean($('#b-hex').value));
+  }
+
+  function mount(root) {
+    chrome();
+    document.title = pageTitle(T('Broadcast transaction'));
+    root.innerHTML = TEMPLATE();
+    Ex.bindSearch(root);
+    const ta = $('#b-hex'), btn = $('#b-send');
+    ta.addEventListener('input', () => { const h = clean(ta.value); $('#b-len').textContent = h ? T('{n} bytes', { n: num(Math.floor(h.length / 2)) }) : ''; btn.disabled = !valid(h); });
+    btn.addEventListener('click', send);
+    Modules.ready.then(() => {
+      const i = Modules.info || {};
+      $('#statusline').innerHTML = `<span>${esc(T('net'))} <b>${esc(i.network || '')}</b></span>`;
+      if (i.broadcast === false) { ta.disabled = true; $('#b-out').innerHTML = `<p class="err">${esc(T('Broadcasting is switched off on this instance.'))}</p>`; }
+    });
+  }
+  function unmount() { offs.splice(0).forEach((f) => f()); }
+  return { mount, unmount };
+})();
+
 /* ---------- block list ---------- */
 Views.blocks = (() => {
   const offs = [];

@@ -294,3 +294,7 @@ a.addr:hover, a.addr:focus-visible { text-decoration: underline dotted; }
 .xb.stale { border-color: var(--c2); }
 .xb.stale h2 span { color: var(--c2); text-shadow: 0 0 10px var(--c2); }
 .xg > .xb.xw { grid-column: 1 / -1; }
+
+.bx { width: 100%; box-sizing: border-box; background: transparent; color: var(--c1); border: 1px solid var(--line); font: inherit; padding: 8px; resize: vertical; word-break: break-all; }
+.bx:focus { outline: 1px solid var(--c1); }
+#b-out { margin-top: 10px; word-break: break-all; }

@@ -144,5 +144,10 @@ Mempool explorer, display settings
 - Three selects next to the language select: theme (the same themes as the terminal `theme` command), amount unit (ELEK or lepton) and time zone (UTC or the browser's). The choice is kept in this browser and redraws the current view. Amounts, dates, the clock and the chart labels follow it; the pool pages keep ELEK and UTC.
 - German label of the block subsidy is now "Reward".
 
+Mempool explorer, broadcast
+- New page `/broadcast` (menu BROADCAST): paste a signed transaction as hex and send it through the node (`sendrawtransaction`). The node applies its own relay rules; its refusal (code and reason) is shown as it is. A success links to the transaction page.
+- New API `POST /explorer/v1/tx` (body: the hex, or `{"hex": ...}`; answer `{txid}`, or 400 `{error, code}` with the node's reason, 413 above 200 kB, 503 when switched off). Covered by the request rate limit of the public listener.
+- `[explorer] broadcast` (default true) switches it off; `/explorer/v1/info` reports it as `broadcast`.
+
 Known limits
 - No real ASIC hardware test yet (first one: Bitaxe, see `doc-elektron/guideline-release-and-bitaxe-test.md`), Stratum V2 not implemented, no mainnet-scale benchmark, Docker images not yet built in CI.

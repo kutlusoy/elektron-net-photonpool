@@ -71,6 +71,16 @@ impl From<Error> for DetailError {
 
 type Res<T> = Result<T, DetailError>;
 
+/// Largest transaction accepted for broadcast, in hex characters (the node's standard limit is 100 kB).
+pub const BROADCAST_MAX: usize = 400_000;
+
+pub enum BroadcastError {
+    Off,
+    Bad(&'static str),
+    Rejected { code: i64, message: String },
+    Node(Error),
+}
+
 pub fn is_hash(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -286,6 +296,23 @@ impl Chain {
         let txs = d["tx"].as_array().ok_or(DetailError::NotFound)?;
         let page: Vec<Value> = txs.iter().skip(start).take(TX_PAGE).map(tx_json).collect();
         Ok(json!({"hash": hash, "total": txs.len(), "start": start, "page": TX_PAGE, "txs": page}))
+    }
+
+    /// Submits a signed transaction to the node and returns its txid. The node decides; its refusal comes back with the node's code and reason.
+    pub async fn broadcast(&self, hex: &str) -> Result<String, BroadcastError> {
+        if !self.cfg.broadcast {
+            return Err(BroadcastError::Off);
+        }
+        if hex.is_empty() || hex.len() > BROADCAST_MAX || hex.len() % 2 != 0 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(BroadcastError::Bad("expected a transaction as hex"));
+        }
+        match self.rpc("sendrawtransaction", json!([hex])).await {
+            Ok(v) => v.as_str().map(String::from).ok_or(BroadcastError::Bad("the node returned no transaction id")),
+            Err(e) => match node_refusal(&e.to_string()) {
+                Some((code, message)) => Err(BroadcastError::Rejected { code, message }),
+                None => Err(BroadcastError::Node(e)),
+            },
+        }
     }
 
     /// A transaction from the mempool, from the node's own index, from the block named by `hint`, or from the newest blocks.
@@ -726,5 +753,25 @@ mod tests {
     async fn pq_activation_needs_the_published_height_and_the_confirmation_depth() {
         let c = chain().await;
         assert!(!c.pq_active(1_000_000));
+    }
+}
+
+
+/// The `{"code":..,"message":..}` of a node error text as `method: {..}`; transport errors carry none.
+fn node_refusal(text: &str) -> Option<(i64, String)> {
+    let v: Value = serde_json::from_str(text.split_once(": ")?.1).ok()?;
+    Some((v["code"].as_i64()?, v["message"].as_str()?.to_string()))
+}
+
+#[cfg(test)]
+mod broadcast_tests {
+    use super::node_refusal;
+
+    #[test]
+    fn node_errors_split_into_code_and_message() {
+        let r = node_refusal(r#"sendrawtransaction: {"code":-25,"message":"Missing inputs"}"#).unwrap();
+        assert_eq!(r, (-25, "Missing inputs".to_string()));
+        assert!(node_refusal("sendrawtransaction: HTTP 500, unparsable body: x").is_none());
+        assert!(node_refusal("connection refused").is_none());
     }
 }
