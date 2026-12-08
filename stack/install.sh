@@ -192,6 +192,9 @@ name = "${NAME_ESCAPED}"
 listen = "0.0.0.0:8081"
 ui_dir = "/app/ui"
 ${EXPLORER_LINE}
+
+[explorer]
+db_path = "/data/explorer.db"
 TOML_EOF
 else
 cat > photond.toml <<TOML_EOF
@@ -214,6 +217,9 @@ trust_proxy = ${TRUST_PROXY}
 [api]
 ui_dir = "/app/ui"
 ${EXPLORER_LINE}
+
+[explorer]
+db_path = "/data/explorer.db"
 TOML_EOF
 fi
 chmod 644 photond.toml

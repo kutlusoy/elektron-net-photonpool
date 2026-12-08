@@ -95,18 +95,18 @@ In `both` mode the pool and the explorer run in one process with separate node c
 
 ### 3.4 Persistent store (from phase 2a)
 
-One SQLite file (`explorer.db`, `[explorer] db_path`, default next to the ledger) written only by the explorer task, read by the API with its own connections (WAL mode). Content:
+One SQLite file (`explorer.db`, `[explorer] db_path`, empty switches the store off) written only by the indexer task (`src/chain/indexer.rs`) and read by the API through the same connection (`src/chain/store.rs`, WAL mode, every call short on a blocking thread). Built so far: `blocks`, `txs`, `outs`, `ins` and `addr_tx`. Planned: `mempool_stats`, `replaced` and `pools`. Content:
 
 | Table | Content | Retention |
 |---|---|---|
 | `blocks` | per block: height, hash, time, size, weight, tx count, total fees, median fee rate, fee percentiles, subsidy, coinbase text, attestation hash, miner (registry name when known), difficulty, orphan flag | forever (key figures only, about 300 bytes a block, 525,600 blocks a year about 150 MB) |
 | `mempool_stats` | one sample per minute: tx count, vsize, total fees, incoming rate, fee histogram | 60 days at full rate, then hourly |
 | `txs` | txid to (height, position) of the block it is in, for lookup | retained window only |
-| `addr_txs` and `addr_utxos` | script hash to transactions and unspent outputs (section 8) | retained window only |
+| `outs`, `ins` and `addr_tx` | per output (txid, n, address, value), per input (spent txid and n, spending txid, address and value from the prevout) and per address and transaction (position, net change); unspent outputs are the `outs` rows without an `ins` row (section 8) | retained window only |
 | `replaced` | RBF replacements seen in the mempool (replaced txid, replacing txid, time, fee delta) | 30 days |
 | `pools` | block to pool attribution from the registry and from reported blocks | forever |
 
-Backfill: at the first start the explorer reads the retained window block by block (`getblock` verbosity 3, which includes prevouts for unpruned blocks), at a limited rate so the node and the pool are not disturbed, newest block first. The UI shows the progress ("indexing: 63 percent, history from block X"). Blocks older than the window can never be backfilled; their rows exist only from the day the explorer ran. A reorg rolls back the rows of the replaced blocks and re-indexes the new ones.
+Backfill: at the first start the explorer stores the tip, then follows new blocks at once and reads the retained window back block by block (`getblock` verbosity 3, which includes prevouts for unpruned blocks), newest block first, at `backfill_blocks_per_min` (default 600) so the node and the pool are not disturbed. `/explorer/v1/info` and the address page show the progress ("indexing: 63 percent, history from block X"). A block the node reports as pruned ends the backfill. Blocks older than the window can never be backfilled; their rows exist only from the day the explorer ran. A reorg is found by comparing the stored hash of the newest block with the node's, the rows from that height up are removed and the new blocks follow. When the node prunes a block its `txs`, `outs`, `ins` and `addr_tx` rows are deleted, the `blocks` row stays, so a pruned block page still shows the key figures (size, weight, fees, fee rates, miner tag, PQ counts) from the history.
 
 Mempool-side state (not persisted): the set of mempool transactions with fee, vsize, ancestors and first-seen time, kept in memory to build projected blocks, RBF replacements and CPFP packages. It is rebuilt from the node at startup.
 
@@ -125,7 +125,10 @@ Namespace `/explorer/v1/`, JSON, mounted on the public listener and on the opera
 | `GET /explorer/v1/fees` | recommended fee rates |
 | `GET /explorer/v1/blocks?start=h&limit=n` | recent blocks (clamped to the retention window) |
 | `GET /explorer/v1/block/:hash` and `/block-height/:h` | block header data and txids (paged) |
-| `GET /explorer/v1/tx/:txid` | transaction detail, status `mempool`, `confirmed`, or `pruned` |
+| `GET /explorer/v1/tx/:txid` | transaction detail, status `mempool`, `confirmed`, or `pruned`; a confirmed transaction in the index is found without a block hint |
+| `GET /explorer/v1/address/:addr` | `{address, balance, received, spent, nTx, nUtxo, index{from,to,target,tip,percent,complete}}` within the indexed window; 400 for a bad address or when the index is off |
+| `GET /explorer/v1/address/:addr/txs?after=height:pos` | history, newest first, 25 per page: `{txs[{txid,height,pos,time,delta}], more}` |
+| `GET /explorer/v1/address/:addr/utxos` | unspent outputs (at most 100) |
 | `GET /explorer/v1/events` | Server-Sent Events: `tip`, `mempool` (count, vsize, fee summary), `blocks` (projected blocks changed) |
 
 SSE is used instead of WebSocket, because the pool UI already uses it (`/public/v1/events`) and it needs no extra dependency.
@@ -174,14 +177,14 @@ The page paths of section 5.2 and the scripts of the explorer views are added to
 
 ### 5.2 Navigation and routes
 
-Title bar: logo and name, MEMPOOL, BLOCKS, MINING, GRAPHS, TOOLS (menu), POOL (only `both`), search field, theme, unit. On a phone the search field is the first row under the bar and the rest is one menu button.
+Title bar: logo and name, the two main entries MEMPOOL (where the explorer runs) and MINING POOL (where the pool runs), language, music player, clock. Under the bar a section row lists the items of the active entry: MEMPOOL has DASHBOARD, BLOCKS and NEXT BLOCK (later GRAPHS, MINING, TOOLS), MINING POOL has POOL, ENGINE, MINER and OPS (operator listener only). The row scrolls sideways on a phone, so the same items stay reachable there. Block, transaction and address pages keep MEMPOOL highlighted.
 
 | Path | Page |
 |---|---|
 | `/` | Dashboard |
 | `/blocks`, `/block/:id` | block list, block page (id is hash or height) |
 | `/tx/:txid` | transaction |
-| `/address/:addr` | address |
+| `/address/:addr` | address: balance, history, unspent outputs, indexing notice |
 | `/mining`, `/mining/pool/:id`, `/mining/pools` | mining dashboard, pool page, pool ranking |
 | `/graphs`, `/graphs/:name` | graph overview and one graph |
 | `/mempool-block/:index` | one projected block (the path mempool.space uses) |
@@ -268,11 +271,17 @@ poll_ms = 1000
 histogram_secs = 10
 # Options: whole number >= 1. Default 2.
 rpc_max_concurrent = 2
+# Options: a file path, "" = no store. Default "explorer.db".
+db_path = "explorer.db"
+# Options: true or false. Default true.
+index_addresses = true
+# Options: whole number >= 1. Default 600.
+backfill_blocks_per_min = 600
 # Options: block height, -1 = not scheduled. Default -1. The height at which witness v2 spends become standard.
 pq_activation_height = -1
 ```
 
-Planned for later phases, added when the feature exists: `db_path` (default `explorer.db`), `projected_blocks` (default 8), `recent_blocks` (default 30), `index_addresses` (default true, section 8), `backfill_blocks_per_min` (default 600), `broadcast` (default false) and `broadcast_rate_per_min`, `price_sources` (default empty), `compat_api` (default false).
+Planned for later phases, added when the feature exists: `recent_blocks` (default 30), `broadcast` (default false) and `broadcast_rate_per_min`, `price_sources` (default empty), `compat_api` (default false).
 
 Validation at startup: `mode = "mempool"` reads only `[node]`, `[pool] network`, `[public]`, `[api] ui_dir` and `[explorer]`; it needs no payout addresses and no wallet, ignores `[api] listen` (no operator listener) and starts the public listener whatever `[public] enabled` says. `mode = "mempool"` with `explorer.enabled = false` is refused. `mode = "pool"` ignores `[explorer]` unless `enabled = true`. `mode = "both"` requires everything `pool` requires. `api.explorer_url` stays supported for external explorers.
 
@@ -306,13 +315,13 @@ Limits and consequences:
 
 1. History older than the retained window does not exist on the node and cannot be indexed. The address page states the window and, if the explorer started later than the window begins, the earliest height it knows.
 2. The index grows with the number of transactions in the window and is pruned along the window (rows older than `retentionFromHeight` are deleted block by block). The status page shows its size.
-3. Balance correctness: for the current balance the explorer cross-checks with `scantxoutset` on demand (rate limited, cached) because the index only knows the window, while the UTXO set is complete. A mismatch is shown as a notice, not hidden.
+3. Balance correctness: the balance is the sum of the indexed outputs without a spend, so it counts outputs created inside the window; an output older than the window that is still unspent is not seen. Planned: a cross-check with `scantxoutset` on demand (rate limited, cached) that shows a mismatch as a notice. Unconfirmed transactions of an address are not shown yet.
 4. Reorgs roll the index back with the block rows (section 3.4).
 5. Privacy: the explorer stores only public chain data. No request logs with addresses are kept.
 
 ## 9. Phases
 
-Status of 2a: the dashboard with the blocks strip and the projector, the block page, the transaction page and the search are built and read the node directly. Still open in 2a: the SQLite store with the history, the backfill of the retained window, the menu with theme and unit switch, and the `/blocks` list page.
+Status of 2a: the dashboard with the blocks strip and the projector, the block page, the transaction page, the search, `/blocks`, the SQLite store with the block history and the backfill of the retained window are built. The address index and address page (planned for 2c) are built as well. Still open in 2a: the theme and unit switch.
 
 | Phase | Content | Exit criterion |
 |---|---|---|
