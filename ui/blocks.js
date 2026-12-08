@@ -41,7 +41,7 @@ function copyHandler(root, offs) {
 }
 
 const pqTag = () => `<em class="pqtag" title="${esc(T('post-quantum output (witness version 2, SLH-DSA)'))}">PQ</em>`;
-const who = (o) => (o.address ? `<span class="addr">${esc(o.address)}</span>${o.pq ? pqTag() : ''}` : span('dim', o.type === 'nulldata' ? T('OP_RETURN, no address') : o.type ? o.type : T('no address')));
+const who = (o) => (o.address ? `<a class="addr" href="/address/${esc(o.address)}">${esc(o.address)}</a>${o.pq ? pqTag() : ''}` : span('dim', o.type === 'nulldata' ? T('OP_RETURN, no address') : o.type ? o.type : T('no address')));
 
 // a list that shows the first entries and keeps the rest one tap away
 function folded(items, max, label) {
@@ -105,14 +105,15 @@ Views.block = (() => {
   }
 
   function boxes() {
-    if (b.pruned) {
+    if (b.pruned && !b.fromHistory) {
       $('#b-boxes').innerHTML = `<section class="xb">${h2('PRUNED')}<div><p class="warn">${esc(T('The node has pruned this block (Elektron Net keeps only the most recent blocks, mandatory). The header below is still known.'))}</p></div></section>` + headerBox();
       return;
     }
+    const note = b.fromHistory ? `<section class="xb xw">${h2('PRUNED')}<div><p class="warn">${esc(T('The node has pruned the transactions of this block. The figures below come from the explorer history.'))}</p></div></section>` : '';
     const age = Date.now() / 1000 - b.time;
     const tileData = { ...b, fill: b.fill || 0, medianFee: b.medianFee || 0, feeRange: b.feeRange || [0, 0] };
     const reward = b.subsidy == null ? null : b.subsidy + (b.totalFees || 0);
-    $('#b-boxes').innerHTML = `<div class="xb tilebox" aria-label="${esc(T('Block fill'))}">${tile('conf', tileData, 0)}</div>
+    $('#b-boxes').innerHTML = note + `<div class="xb tilebox" aria-label="${esc(T('Block fill'))}">${tile('conf', tileData, 0)}</div>
       <section class="xb" aria-label="${esc(T('Summary'))}">${h2('SUMMARY')}<div>${[
         kv(T('mined'), stamp(b.time)), kv(T('age'), dur(age) + ' ' + T('ago')), kv(T('median time'), stamp(b.medianTime)), kv(T('confirmations'), num(b.confirmations), b.confirmations >= 6 ? 'ok' : 'warn'),
         kv(T('transactions'), num(b.nTx)), kv(T('size'), b.size == null ? '-' : wbytes(b.size)), kv(T('weight'), b.weight == null ? '-' : num(b.weight) + ' WU'),
@@ -278,6 +279,92 @@ Views.tx = (() => {
     Modules.ready.then(() => load(true));
     // an unconfirmed or young transaction follows the chain
     timers.push(setInterval(() => { if (t && (!t.status.confirmed || t.status.confirmations < 6)) load(false); }, 10000));
+  }
+  function unmount() { timers.splice(0).forEach(clearInterval); offs.splice(0).forEach((f) => f()); }
+  return { mount, unmount };
+})();
+
+/* ---------- address ---------- */
+Views.address = (() => {
+  const offs = [], timers = [];
+  let addr = '', shown = 0, last = null, loading = false, incomplete = false;
+  const isPq = (a) => /^[a-z]+1z/.test(a);
+
+  const TEMPLATE = () => `<div class="statusline" id="statusline" role="status" aria-live="off"></div>
+    <main class="ex">
+      ${Ex.searchHtml()}
+      <div id="a-head"></div>
+      <p class="warn" id="a-note" hidden></p>
+      <div class="xg" id="a-boxes"></div>
+      <section class="xb xw" id="a-txsec" hidden aria-label="${esc(T('Transactions'))}">${h2('TRANSACTIONS', '', 'a-count')}<div id="a-txs"></div><div class="more"><button type="button" id="a-more" hidden>${esc(T('LOAD MORE'))}</button></div></section>
+      <section class="xb xw" id="a-usec" hidden aria-label="${esc(T('Unspent outputs'))}">${h2('UNSPENT OUTPUTS')}<div id="a-utxos"></div></section>
+    </main>`;
+
+  function summary(a) {
+    const ix = a.index || {};
+    const note = $('#a-note');
+    incomplete = !ix.complete;
+    note.hidden = false;
+    note.textContent = ix.complete
+      ? T('The index covers the blocks the node still has (from block {a} to {b}). Older history does not exist on the node.', { a: num(ix.from), b: num(ix.to) })
+      : T('Indexing: {p} percent of the retained blocks read, history from block {a}. The figures can be incomplete until it is done.', { p: Math.round(ix.percent || 0), a: ix.from == null ? '-' : num(ix.from) });
+    $('#a-boxes').innerHTML = `<section class="xb" aria-label="${esc(T('Balance'))}">${h2('BALANCE')}<div>${[
+      kv(T('balance'), elek(a.balance), 'hl'), kv(T('received'), elek(a.received)), kv(T('spent'), elek(a.spent)), kv(T('transactions'), num(a.nTx)), kv(T('unspent outputs'), num(a.nUtxo)),
+    ].join('')}</div></section>${isPq(a.address) ? `<section class="xb" aria-label="${esc(T('Post-quantum'))}">${h2('POST-QUANTUM', 'EIP-2')}<div><p>${esc(T('This is a post-quantum address (witness version 2). Spending from it needs an SLH-DSA signature of about 7.9 kB.'))}</p></div></section>` : ''}`;
+  }
+
+  async function more() {
+    if (loading) return;
+    loading = true;
+    const btn = $('#a-more');
+    btn.disabled = true;
+    try {
+      const p = await get(`/address/${encodeURIComponent(addr)}/txs` + (last ? `?after=${last.height}:${last.pos}` : ''));
+      const rows = p.txs.map((t) => `<tr><td data-label="txid"><a href="/tx/${esc(t.txid)}">${esc(short(t.txid, 10, 8))}</a></td><td data-label="${esc(T('block'))}"><a href="/block/${esc(t.height)}">${num(t.height)}</a></td><td data-label="${esc(T('time'))}">${t.time ? esc(stamp(t.time)) : '-'}</td><td data-label="${esc(T('change'))}" class="${t.delta < 0 ? 'neg' : 'pos'}">${t.delta > 0 ? '+' : ''}${coins(t.delta)}</td></tr>`).join('');
+      if (!last) $('#a-txs').innerHTML = `<table class="xt"><thead><tr><th>txid</th><th>${esc(T('block'))}</th><th>${esc(T('time'))}</th><th>${esc(T('change'))}</th></tr></thead><tbody id="a-rows"></tbody></table>`;
+      $('#a-rows').insertAdjacentHTML('beforeend', rows);
+      if (p.txs.length) last = p.txs[p.txs.length - 1];
+      shown += p.txs.length;
+      $('#a-txsec').hidden = !shown;
+      $('#a-count').textContent = num(shown) + (p.more ? '+' : '');
+      btn.hidden = !p.more;
+    } catch (e) { $('#a-txs').insertAdjacentHTML('beforeend', `<p class="err">${esc(e.message)}</p>`); }
+    btn.disabled = false;
+    loading = false;
+  }
+
+  async function utxos() {
+    try {
+      const u = await get(`/address/${encodeURIComponent(addr)}/utxos`);
+      $('#a-usec').hidden = !u.length;
+      $('#a-utxos').innerHTML = `<table class="xt"><thead><tr><th>${esc(T('output'))}</th><th>${esc(T('block'))}</th><th>${esc(T('value'))}</th></tr></thead><tbody>${u.map((o) => `<tr><td data-label="${esc(T('output'))}"><a href="/tx/${esc(o.txid)}">${esc(short(o.txid, 10, 8))}:${esc(o.n)}</a></td><td data-label="${esc(T('block'))}"><a href="/block/${esc(o.height)}">${num(o.height)}</a></td><td data-label="${esc(T('value'))}">${coins(o.value)}</td></tr>`).join('')}</tbody></table>`;
+    } catch (_) { /* the list is optional */ }
+  }
+
+  async function load(first) {
+    try {
+      const a = await get('/address/' + encodeURIComponent(addr));
+      summary(a);
+      $('#statusline').innerHTML = `<span>${esc(T('net'))} <b>${esc((Modules.info || {}).network || '')}</b></span><span>${esc(T('balance'))} <b>${coins(a.balance)}</b></span><span>${esc(T('transactions'))} <b>${num(a.nTx)}</b></span>`;
+      if (first) { more(); utxos(); }
+      else if (a.index && !a.index.complete) { shown = 0; last = null; more(); utxos(); }
+    } catch (e) {
+      if (first) $('#a-head').insertAdjacentHTML('beforeend', `<p class="${e.status === 400 ? 'warn' : 'err'}">${esc(e.status === 400 ? T(e.message) : T('the explorer does not answer') + ' (' + e.message + ')')}</p>`);
+    }
+  }
+
+  function mount(root) {
+    chrome();
+    addr = decodeURIComponent(location.pathname.split('/')[2] || '').toLowerCase();
+    shown = 0; last = null; loading = false; incomplete = false;
+    document.title = pageTitle(T('Address') + ' ' + short(addr, 8, 4));
+    root.innerHTML = TEMPLATE();
+    Ex.bindSearch(root);
+    copyHandler(root, offs);
+    $('#a-more').addEventListener('click', more);
+    $('#a-head').innerHTML = `<h1 class="xh"><span>${esc(T('ADDRESS'))}</span>${isPq(addr) ? pqTag() : ''}</h1>${hashRow(T('address'), addr)}`;
+    Modules.ready.then(() => load(true));
+    timers.push(setInterval(() => { if (incomplete) load(false); }, 10000));
   }
   function unmount() { timers.splice(0).forEach(clearInterval); offs.splice(0).forEach((f) => f()); }
   return { mount, unmount };

@@ -305,7 +305,7 @@ pre { margin: 0; padding: 8px 10px; font: inherit; white-space: pre; overflow: h
 @media (max-width: 720px) { .mtitle { max-width: 12ch; } }
 
 /* Single-page shell (spa.js): the view is swapped in place; the title bar with the music player stays */
-.window.spa { grid-template-rows: auto 1fr auto; }
+.window.spa { grid-template-rows: auto auto 1fr auto; }
 #view { display: grid; grid-template-rows: auto 1fr; min-height: 0; view-transition-name: view; }
 .lnk.on { color: var(--c3); text-shadow: 0 0 8px var(--glow); }
 @keyframes pane-in { from { opacity: 0; transform: translateY(16px) scale(.985); filter: blur(5px); } to { opacity: 1; transform: none; filter: none; } }

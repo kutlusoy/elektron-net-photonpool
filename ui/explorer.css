@@ -190,3 +190,14 @@ button.tile { font: inherit; color: inherit; text-align: left; cursor: pointer; 
   .xp.on { display: block; }
   .tmwrap { flex: none; height: 62vw; min-height: 240px; max-height: 70vh; }
 }
+
+/* section row under the title bar: the items of the active group */
+.subnav { display: flex; gap: 4px 18px; padding: 5px 14px; border-bottom: 1px solid var(--line, rgba(255, 255, 255, .08)); background: rgba(0, 0, 0, .18); font-size: 12px; letter-spacing: .1em; overflow-x: auto; scrollbar-width: none; }
+.subnav::-webkit-scrollbar { display: none; }
+.subnav > span { display: flex; gap: 4px 18px; }
+.subnav .lnk { padding: 3px 0; white-space: nowrap; }
+.titlebar .lnk.on { border-bottom: 2px solid var(--c3); }
+.xt td.pos { color: var(--ok, #3fdc8a); }
+.xt td.neg { color: var(--warn, #ffb347); }
+a.addr { text-decoration: none; }
+a.addr:hover, a.addr:focus-visible { text-decoration: underline dotted; }

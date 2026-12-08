@@ -2,19 +2,21 @@
 // Single-page shell of the public pages: one document with a persistent title bar (music player, clock), views for the pool and the
 // engine, miner and operator views that are swapped in place, so the music keeps playing across pages. Paths: / (the mempool view where the
 // explorer module runs, else the pool), /pool (the pool where the explorer module takes the start page), /engine, /miner and /miner/<address>,
-// /block/<height or hash> and /tx/<txid> (explorer module), /ops (operator view, only where the admin API answers, i.e. on the operator port). What runs is asked once at /explorer/v1/info.
+// /block/<height or hash>, /tx/<txid>, /address/<address>, /blocks and /mempool-block/<n> (explorer module), /ops (operator view, only where the admin API answers, i.e. on the operator port). What runs is asked once at /explorer/v1/info.
 window.SPA = (() => {
   let current = null, token = 0;
   // what runs is asked once (Modules in common.js); a pool-only instance has no explorer module
   const modules = Modules;
   const modulesReady = Modules.ready.then(() => {
     const show = (n, on) => document.querySelectorAll('[data-nav=' + n + ']').forEach((a) => { a.hidden = !on; });
-    show('mempool', modules.explorer);
+    ['mempool', 'blocks', 'mblock'].forEach((n) => show(n, modules.explorer));
     ['pool', 'engine', 'miner'].forEach((n) => show(n, modules.pool));
-    document.querySelectorAll('[data-nav=pool]').forEach((a) => { a.setAttribute('href', modules.explorer ? '/pool' : '/'); });
+    document.querySelector('[data-grp=mempool]').hidden = !modules.explorer;
+    document.querySelector('[data-grp=pool]').hidden = !modules.pool;
+    document.querySelectorAll('[data-nav=pool], [data-grp=pool]').forEach((a) => { a.setAttribute('href', modules.explorer ? '/pool' : '/'); });
   });
   const homeView = () => (modules.explorer ? 'mempool' : 'pool');
-  const routeOf = (path) => (/^\/block\/[^/]+$/.test(path) ? 'block' : path === '/blocks' ? 'blocks' : /^\/mempool-block\/\d+$/.test(path) ? 'mblock' : /^\/tx\/[^/]+$/.test(path) ? 'tx' : /^\/miner(\.html|\/|$)/.test(path) ? 'miner' : path === '/engine' ? 'engine' : path === '/ops' ? 'ops' : path === '/pool' ? 'pool' : path === '/' ? homeView() : 'pool');
+  const routeOf = (path) => (/^\/block\/[^/]+$/.test(path) ? 'block' : path === '/blocks' ? 'blocks' : /^\/mempool-block\/\d+$/.test(path) ? 'mblock' : /^\/tx\/[^/]+$/.test(path) ? 'tx' : /^\/address\/[^/]+$/.test(path) ? 'address' : /^\/miner(\.html|\/|$)/.test(path) ? 'miner' : path === '/engine' ? 'engine' : path === '/ops' ? 'ops' : path === '/pool' ? 'pool' : path === '/' ? homeView() : 'pool');
   // the operator view exists only where the admin API answers; its script is loaded on demand and never offered by the public listener
   const opsReady = (async () => {
     try {
@@ -42,7 +44,7 @@ window.SPA = (() => {
     await modulesReady;
     if (mine !== token) return;
     let name = routeOf(path);
-    const explorerView = name === 'mempool' || name === 'block' || name === 'tx' || name === 'blocks' || name === 'mblock';
+    const explorerView = name === 'mempool' || name === 'block' || name === 'tx' || name === 'blocks' || name === 'mblock' || name === 'address';
     if (explorerView && !modules.explorer) name = homeView();
     if (!modules.pool && !explorerView) { name = 'mempool'; history.replaceState(null, '', '/'); }
     if (name === 'ops' && !(await opsReady)) { name = homeView(); history.replaceState(null, '', '/'); }
@@ -55,8 +57,13 @@ window.SPA = (() => {
       r.textContent = '';
       r.className = 'view v-' + name;
       current = name;
-      document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === (['block', 'tx', 'blocks', 'mblock'].includes(name) ? 'mempool' : name)));
-      document.title = pageTitle(name === 'pool' ? (modules.explorer ? 'Pool' : '') : name === 'mempool' ? 'Mempool' : name === 'block' ? 'Block' : name === 'blocks' ? 'Blocks' : name === 'mblock' ? 'Projected block' : name === 'tx' ? 'Transaction' : name === 'engine' ? 'Engine' : name === 'ops' ? 'Operator' : 'Miner');
+      const group = ['pool', 'engine', 'miner', 'ops'].includes(name) ? 'pool' : 'mempool';
+      document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === name));
+      document.querySelectorAll('[data-grp]').forEach((a) => a.classList.toggle('on', a.dataset.grp === group));
+      document.querySelectorAll('[data-sub]').forEach((e) => { e.hidden = e.dataset.sub !== group; });
+      document.getElementById('subnav').hidden = false;
+      document.querySelectorAll('[data-t]').forEach((a) => { if (!a.dataset.en) a.dataset.en = a.textContent; a.textContent = window.T ? T(a.dataset.en) : a.dataset.en; });
+      document.title = pageTitle(name === 'pool' ? (modules.explorer ? 'Pool' : '') : name === 'mempool' ? 'Mempool' : name === 'block' ? 'Block' : name === 'blocks' ? 'Blocks' : name === 'mblock' ? 'Projected block' : name === 'tx' ? 'Transaction' : name === 'address' ? 'Address' : name === 'engine' ? 'Engine' : name === 'ops' ? 'Operator' : 'Miner');
       Views[name].mount(r);
       if (typeof Depth !== 'undefined') Depth.attach();
       cascade(r);
@@ -76,7 +83,7 @@ window.SPA = (() => {
     const a = e.target.closest && e.target.closest('a[href]');
     if (!a || a.target || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const u = new URL(a.href, location.href);
-    if (u.origin !== location.origin || !(u.pathname === '/' || u.pathname === '/pool' || /^\/(miner|engine|ops|blocks$|block\/|tx\/|mempool-block\/)/.test(u.pathname))) return;
+    if (u.origin !== location.origin || !(u.pathname === '/' || u.pathname === '/pool' || /^\/(miner|engine|ops|blocks$|block\/|tx\/|address\/|mempool-block\/)/.test(u.pathname))) return;
     e.preventDefault();
     go(u.pathname + u.search);
   });

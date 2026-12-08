@@ -79,7 +79,7 @@ function bindSearch(root) {
       const r = await get('/search?q=' + encodeURIComponent(q));
       if (r.type === 'block') SPA.go('/block/' + r.id);
       else if (r.type === 'tx') SPA.go('/tx/' + r.id + (r.block ? '?block=' + r.block : ''));
-      else if (r.type === 'address') msg.textContent = T('address pages need the address index, which is not built yet');
+      else if (r.type === 'address') SPA.go('/address/' + r.id);
       else msg.textContent = r.reason === 'above the tip' ? T('that height is above the chain tip') : T('nothing found (transactions of older blocks are pruned or not indexed, search a block or a recent transaction)');
     } catch (err) { msg.textContent = T('search failed') + ' (' + err.message + ')'; }
   });
