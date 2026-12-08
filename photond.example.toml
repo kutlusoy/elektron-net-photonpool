@@ -248,6 +248,19 @@ pool_names = true
 # Let visitors broadcast a signed transaction through this node (page /broadcast, POST /explorer/v1/tx). The node validates it with its own
 # relay policy and the request rate limit of the public listener applies. Options: true or false. Default true.
 broadcast = true
+# Fiat display: show amounts in a currency next to ELEK and lepton (a third choice in the unit select). The explorer only shows it; the price is
+# either fixed here or read from a JSON url. Leave fiat_currency empty to switch the fiat display off.
+# Currency code (for example "USD" or "EUR"). Default "" (off).
+fiat_currency = ""
+# Fixed price of one ELEK in that currency, for example 0.25. 0 means none. Default 0.
+fiat_rate = 0
+# Url of a JSON document with the price (https). It replaces the fixed rate while it answers; the fixed rate is the fallback. Default "".
+fiat_url = ""
+# Where the price stands in that JSON: keys and array indexes separated by dots, for example "data.price" or "prices.0.usd". Empty if the whole
+# document is the number. Default "".
+fiat_path = ""
+# Seconds between two reads of fiat_url. Options: whole number >= 60. Default 600.
+fiat_refresh_secs = 600
 
 [public]
 # Public pool page and read-only API on their own listener (off by default). Put a TLS reverse proxy in front: systemd/Caddyfile.example.

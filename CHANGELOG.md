@@ -149,5 +149,10 @@ Mempool explorer, broadcast
 - New API `POST /explorer/v1/tx` (body: the hex, or `{"hex": ...}`; answer `{txid}`, or 400 `{error, code}` with the node's reason, 413 above 200 kB, 503 when switched off). Covered by the request rate limit of the public listener.
 - `[explorer] broadcast` (default true) switches it off; `/explorer/v1/info` reports it as `broadcast`.
 
+Mempool explorer, fiat display
+- Third choice in the unit select (next to ELEK and lepton): amounts in a currency. The price of one ELEK is fixed by the operator or read from a JSON url; a fixed rate is the fallback while the url does not answer. A rate read from the url is dropped after 6 hours without a successful read.
+- New `[explorer]` keys `fiat_currency` (empty switches it off), `fiat_rate`, `fiat_url`, `fiat_path` (dotted path to the number in the JSON) and `fiat_refresh_secs` (default 600). New API `GET /explorer/v1/fiat` (`{currency, rate, time}`, `null` when off), also in `/explorer/v1/info` as `fiat`. Open pages read the rate again every 5 minutes.
+- Fiat values are shown only; fee rates stay in lepton per virtual byte.
+
 Known limits
 - No real ASIC hardware test yet (first one: Bitaxe, see `doc-elektron/guideline-release-and-bitaxe-test.md`), Stratum V2 not implemented, no mainnet-scale benchmark, Docker images not yet built in CI.

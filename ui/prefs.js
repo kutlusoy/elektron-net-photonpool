@@ -18,5 +18,13 @@
     const unit = field('unit', T('Amount unit'), [['elek', 'ELEK'], ['lepton', 'lepton']], Prefs.unit, (v) => Prefs.set('unit', v));
     const time = field('tz', T('Time zone'), [['utc', 'UTC'], ['local', T('local')]], Prefs.time, (v) => Prefs.set('time', v));
     clock.before(theme, unit, time);
+    Modules.ready.then((m) => {
+      if (!m.fiat) return;
+      const o = document.createElement('option');
+      o.value = 'fiat';
+      o.textContent = m.fiat.currency;
+      o.selected = Prefs.unit === 'fiat';
+      unit.append(o);
+    });
   });
 })();

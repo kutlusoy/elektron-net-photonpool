@@ -56,12 +56,17 @@ const coins = (l) => (l / LEPTON).toFixed(8);
 // Display preferences of the explorer, kept in this browser: the amount unit (ELEK or lepton) and the time zone of dates (UTC or the browser's).
 const Prefs = (() => {
   const read = (k, ok, d) => { try { const v = localStorage.getItem('photon-' + k); return ok.includes(v) ? v : d; } catch (_) { return d; } };
-  const p = { unit: read('unit', ['elek', 'lepton'], 'elek'), time: read('time', ['utc', 'local'], 'utc') };
+  const p = { unit: read('unit', ['elek', 'lepton', 'fiat'], 'elek'), time: read('time', ['utc', 'local'], 'utc') };
   p.set = (k, v) => { p[k] = v; try { localStorage.setItem('photon-' + k, v); } catch (_) { /* storage unavailable */ } };
   return p;
 })();
-const amt = (l) => (Prefs.unit === 'lepton' ? num(l) : coins(l));
-const unitName = () => (Prefs.unit === 'lepton' ? 'lepton' : 'ELEK');
+// the fiat price comes from the explorer (Modules.fiat); without one the amounts stay in ELEK
+const fiatOn = () => Prefs.unit === 'fiat' && Modules.fiat && Modules.fiat.rate > 0;
+const amt = (l) => {
+  if (fiatOn()) { const v = (l / LEPTON) * Modules.fiat.rate, d = Math.abs(v) >= 1 ? 2 : Math.abs(v) >= 0.01 ? 4 : 6; return v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: d }); }
+  return Prefs.unit === 'lepton' ? num(l) : coins(l);
+};
+const unitName = () => (fiatOn() ? Modules.fiat.currency : Prefs.unit === 'lepton' ? 'lepton' : 'ELEK');
 // date and time parts of a Unix time in the chosen zone
 const dparts = (t) => {
   const d = new Date(t * 1000), l = Prefs.time === 'local', z = (n) => String(n).padStart(2, '0');
@@ -158,11 +163,13 @@ const Themes = (() => {
 
 /* what this instance runs: the explorer module answers /explorer/v1/info (404 on a pool-only instance), its "modules" say whether the pool is part of it */
 const Modules = (() => {
-  const m = { pool: true, explorer: false, info: null };
+  const m = { pool: true, explorer: false, info: null, fiat: null };
   m.ready = fetch('/explorer/v1/info', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((j) => {
-    if (j) { m.explorer = true; m.pool = (j.modules || []).includes('pool'); m.info = j; }
+    if (j) { m.explorer = true; m.pool = (j.modules || []).includes('pool'); m.info = j; m.fiat = j.fiat || null; }
     return m;
   });
+  // the price is read again now and then, so a page that stays open does not show an old rate
+  setInterval(() => { if (m.explorer && m.fiat) fetch('/explorer/v1/fiat', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((f) => { if (f && f.rate > 0) m.fiat = f; }).catch(() => {}); }, 300000);
   return m;
 })();
 

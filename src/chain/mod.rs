@@ -3,6 +3,7 @@
 
 mod blocks;
 pub mod detail;
+mod fiat;
 mod indexer;
 mod model;
 mod pending;
@@ -124,6 +125,7 @@ pub struct Chain {
     snap: watch::Sender<Arc<Snapshot>>,
     store: Option<Arc<Store>>,
     pools: pools::Pools,
+    fiat: fiat::Fiat,
     pending: std::sync::Mutex<pending::Pending>,
     scan: tokio::sync::Mutex<detail::ScanState>,
     index: std::sync::Mutex<indexer::IndexState>,
@@ -162,6 +164,7 @@ impl Chain {
             snap,
             store,
             pools: pools::Pools::new(cfg),
+            fiat: fiat::Fiat::new(&cfg.explorer),
             pending: Default::default(),
             scan: Default::default(),
             index: std::sync::Mutex::new(Default::default()),

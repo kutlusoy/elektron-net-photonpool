@@ -63,6 +63,7 @@ pub fn routes(chain: Arc<Chain>) -> Router {
             Json(c.pq_blocks(from).await)
         }))
         .route("/api/v1/pool-registry/report", post(pool_report))
+        .route("/explorer/v1/fiat", get(|State(c): State<Arc<Chain>>| async move { Json(c.fiat_view()) }))
         .route("/explorer/v1/tx", post(broadcast))
         .route("/explorer/v1/events", get(events))
         .with_state(chain)
@@ -92,6 +93,7 @@ fn info_view(c: &Chain, s: &Content) -> Value {
         "pruneDepth": super::prune_depth(&c.network), "retentionFromHeight": Chain::retention_from(&c.network, s), "minDifficultyRule": super::min_difficulty_rule(&c.network),
         "index": index_view(c),
         "broadcast": c.cfg.broadcast,
+        "fiat": c.fiat_view(),
         "poolNames": {"enabled": c.pools.enabled, "pools": c.pools.pool_count()},
         "pq": {"activationHeight": c.cfg.pq_activation_height, "confirmations": super::PQ_CONFIRMATIONS, "active": c.pq_active(s.tip.height)},
     })
@@ -254,6 +256,7 @@ pub async fn serve_standalone(cfg: Config, chain: Arc<Chain>) -> Result<()> {
     tokio::spawn(chain.clone().run());
     tokio::spawn(chain.clone().index_run());
     tokio::spawn(chain.clone().pools_run());
+    tokio::spawn(chain.clone().fiat_run());
     tokio::spawn(chain.clone().pending_run());
     let music = crate::music::dir(&cfg.api.music_dir, &cfg.api.ui_dir);
     let playlist = music.clone();
