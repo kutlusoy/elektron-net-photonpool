@@ -41,7 +41,7 @@ fn info_view(c: &Chain, s: &Content) -> Value {
         "service": c.service, "name": c.name, "network": c.network, "chain": s.chain, "release": crate::version::release(),
         "connected": s.connected, "syncing": s.syncing,
         "tip": {"height": s.tip.height, "hash": s.tip.hash, "time": s.tip.time},
-        "pruneDepth": super::PRUNE_DEPTH, "retentionFromHeight": Chain::retention_from(s),
+        "pruneDepth": super::prune_depth(&c.network), "retentionFromHeight": Chain::retention_from(&c.network, s), "minDifficultyRule": super::min_difficulty_rule(&c.network),
     })
 }
 

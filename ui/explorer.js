@@ -100,7 +100,8 @@ function renderBoxes() {
   if (d) {
     const e = d.epoch;
     const dir = e.changePct >= 0 ? 'ok' : 'warn';
-    $('#x-epoch').innerHTML = meter(e.progress, 24) + [
+    const testnet = view.info && view.info.minDifficultyRule;
+    $('#x-epoch').innerHTML = meter(e.progress, 24) + (testnet ? '<p class="warn">this network allows minimum difficulty blocks, the forecast is only a rough guide</p>' : '') + [
       kv('progress', `${num(e.blocksIn)} / ${num(e.blocksTotal)} (${pct(e.progress)})`),
       kv('expected change', (e.changePct >= 0 ? '+' : '') + e.changePct.toFixed(2) + '%', dir),
       kv('remaining', `${num(e.remainingBlocks)} blocks, ${dur(e.estTime - Date.now() / 1000)}`),
@@ -122,12 +123,12 @@ function renderBoxes() {
     ].join('');
   }
   if (i) {
-    const days = (i.tip.height - i.retentionFromHeight) / 1440;
+    const days = (i.tip.height - i.retentionFromHeight) / 1440, kept = i.pruneDepth;
     const state = !i.connected ? ['err', 'node unreachable'] : i.syncing ? ['warn', 'node is syncing'] : ['ok', 'connected'];
     $('#x-chain').innerHTML = [
       kv('network', `${esc(i.network)} (chain ${esc(i.chain || '?')})`), kv('tip', `<span class="hash">${esc(i.tip.hash)}</span>`),
-      kv('node', esc(state[1]), state[0]), kv('history', `from block ${num(i.retentionFromHeight)}, about ${Math.round(days)} days`),
-      '<p class="dim">older blocks are pruned (mandatory on Elektron Net)</p>', kv('release', esc(i.release)),
+      kv('node', esc(state[1]), state[0]), kv('history', `from block ${num(i.retentionFromHeight)}, about ${days >= 2 ? Math.round(days) + ' days' : Math.round(days * 24) + ' hours'}`),
+      `<p class="dim">older blocks are pruned (mandatory on Elektron Net, the last ${num(kept)} blocks are kept)</p>`, kv('release', esc(i.release)),
       view.live ? '' : '<p class="warn">live feed reconnecting ...</p>',
     ].join('');
   }

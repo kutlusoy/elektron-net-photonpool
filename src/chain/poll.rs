@@ -159,7 +159,7 @@ mod tests {
         let (c, refreshed) = chain.cycle(&Content::default(), true).await.unwrap();
         assert!(refreshed && c.connected && !c.syncing);
         assert_eq!((c.chain.as_str(), c.tip.height, c.tip.hash.as_str(), c.tip.time, c.prune_height), ("regtest", 150, TIP, 1_700_000_000, 1234));
-        assert_eq!(Chain::retention_from(&c), 1234);
+        assert_eq!(Chain::retention_from("regtest", &c), 1234);
         assert_eq!(c.difficulty, 12.5);
         // the last 30 blocks, oldest first, read with getblockstats
         assert_eq!((c.recent.len(), c.recent[0].height, c.recent[29].height, c.recent[29].median, c.recent[29].txs), (30, 121, 150, 5.0, 12));

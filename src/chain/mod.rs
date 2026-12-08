@@ -15,7 +15,19 @@ use std::sync::Arc;
 use tokio::sync::{watch, Semaphore};
 
 /// Blocks the node keeps (consensus: `MandatoryPruneDepth`); older blocks cannot be shown.
-pub const PRUNE_DEPTH: u32 = 197_280;
+/// Mandatory prune depth per network (`MandatoryPruneDepth` in the node's chainparams).
+pub fn prune_depth(network: &str) -> u32 {
+    match network {
+        "mainnet" => 197_280,
+        "regtest" => 100,
+        _ => 300,
+    }
+}
+
+/// Test networks allow minimum difficulty blocks, so block times and the difficulty forecast are unreliable there.
+pub fn min_difficulty_rule(network: &str) -> bool {
+    network != "mainnet"
+}
 
 /// Lower bounds of the fee histogram buckets in leptons per virtual byte.
 pub const BUCKETS: [f64; 38] = [
@@ -142,8 +154,8 @@ impl Chain {
     }
 
     /// First block the node still has: what it reports, else tip minus the retention depth.
-    pub fn retention_from(c: &Content) -> u32 {
-        if c.prune_height > 0 { c.prune_height } else { c.tip.height.saturating_sub(PRUNE_DEPTH) }
+    pub fn retention_from(network: &str, c: &Content) -> u32 {
+        if c.prune_height > 0 { c.prune_height } else { c.tip.height.saturating_sub(prune_depth(network)) }
     }
 }
 
@@ -194,11 +206,14 @@ mod tests {
     fn retention_follows_the_node_or_the_depth() {
         let mut c = Content::default();
         c.tip.height = 300_000;
-        assert_eq!(Chain::retention_from(&c), 300_000 - PRUNE_DEPTH);
+        assert_eq!(Chain::retention_from("mainnet", &c), 300_000 - 197_280);
+        assert_eq!(Chain::retention_from("testnet4", &c), 300_000 - 300);
+        assert_eq!(Chain::retention_from("regtest", &c), 300_000 - 100);
         c.prune_height = 123_456;
-        assert_eq!(Chain::retention_from(&c), 123_456);
+        assert_eq!(Chain::retention_from("mainnet", &c), 123_456);
         c.prune_height = 0;
         c.tip.height = 100;
-        assert_eq!(Chain::retention_from(&c), 0);
+        assert_eq!(Chain::retention_from("mainnet", &c), 0);
+        assert!(!min_difficulty_rule("mainnet") && min_difficulty_rule("testnet4") && min_difficulty_rule("testnet"));
     }
 }
