@@ -180,7 +180,7 @@ struct Link {
 pub async fn run(cfg: GatewayCfg) -> Result<()> {
     let net = match cfg.network.as_str() {
         "mainnet" => "be",
-        "testnet" => "tbe",
+        "testnet" | "testnet4" => "tbe",
         "regtest" => "rbe",
         o => bail!("unknown network {o}"),
     };

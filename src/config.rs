@@ -468,6 +468,8 @@ impl Config {
     pub fn network(&self) -> Result<Network> {
         Ok(match self.pool.network.as_str() {
             "mainnet" => Network { hrp: "be", chain: "main", min_height: 170_000 },
+            // Testnet4: the attestation rules are active from height 1 (chainparams of the node)
+            "testnet4" => Network { hrp: "tbe", chain: "testnet4", min_height: 1 },
             "testnet" => Network { hrp: "tbe", chain: "test", min_height: 260 },
             "regtest" => Network { hrp: "rbe", chain: "regtest", min_height: 110 },
             other => bail!("unknown network {other}"),
@@ -573,6 +575,18 @@ mod tests {
             let l = l.trim().trim_start_matches('#').trim();
             l.starts_with(&format!("{name} =")) || l.starts_with(&format!("{name}=")) || l.starts_with(&format!("[{name}]")) || l.starts_with(&format!("[[stratum.{name}]]")) || l.contains(&format!("[payout.{name}]"))
         })
+    }
+
+    #[test]
+    fn the_networks_match_the_chains_of_the_node() {
+        let mut cfg = Config::load(&root("photond.example.toml")).unwrap();
+        for (name, hrp, chain, min_height) in [("mainnet", "be", "main", 170_000), ("testnet", "tbe", "test", 260), ("testnet4", "tbe", "testnet4", 1), ("regtest", "rbe", "regtest", 110)] {
+            cfg.pool.network = name.to_string();
+            let net = cfg.network().unwrap();
+            assert_eq!((net.hrp, net.chain, net.min_height), (hrp, chain, min_height), "{name}");
+        }
+        cfg.pool.network = "signet".to_string();
+        assert!(cfg.network().is_err());
     }
 
     #[test]

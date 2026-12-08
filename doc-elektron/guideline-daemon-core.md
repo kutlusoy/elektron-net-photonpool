@@ -53,7 +53,7 @@ auth = "user:password"        # or "cookie:/path/to/.cookie"
 poll_ms = 100
 
 [pool]
-network = "mainnet"           # mainnet (be1...), testnet (tbe1...), regtest (rbe1...)
+network = "mainnet"           # mainnet (be1...), testnet4 or testnet (tbe1...), regtest (rbe1...)
 payout_addresses = ["be1q..."]
 refresh_secs = 20             # 0 disables periodic rebuilds on an unchanged tip
 spot_check = 4                # candidates validated via proposal per epoch

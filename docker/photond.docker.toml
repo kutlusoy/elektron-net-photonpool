@@ -15,7 +15,8 @@ auth = "cookie:/node/.cookie"
 poll_ms = 100
 
 [pool]
-# Options: "mainnet" | "testnet" | "regtest". Must match the node.
+# Options: "mainnet" | "testnet4" | "regtest". Must match the node. "testnet4" is the recommended test network;
+# the older "testnet" is still accepted.
 network = "mainnet"
 # Options: list of bech32 addresses of the network (be1q... on mainnet).
 payout_addresses = [
