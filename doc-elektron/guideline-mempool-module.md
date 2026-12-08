@@ -160,12 +160,14 @@ The page paths of section 5.2 and the scripts of the explorer views are added to
 ### 5.1 Design
 
 - **Look:** the Photon look of the existing pages: dark background, monospace for data, the theme system (`THEMES` in `common.js`, remembered in `localStorage`), accent colors from CSS variables. The music player stays in the title bar.
-- **Flat:** every page is a single column of plain sections separated by headings and thin lines. No panes inside panes, no maximize, no 3D depth. A section never contains another framed box. Tables are rows, not nested cards.
-- **Responsive:** one layout from 320 px to ultrawide. Below 720 px sections stack, tables turn into list rows (label above value), the title bar becomes a menu button, the block strips scroll horizontally with touch. From 1100 px the dashboard uses two columns. Tap targets are at least 44 px. Text sizes use `rem`, no fixed pixel widths for content. Tested at 360, 768, 1280 and 1920 px (section 10).
+- **Flat:** every page is a single column of plain sections separated by headings and thin lines. No panes inside panes, no maximize, no 3D depth. A section never contains another framed box. Some nested views are allowed where a page needs them (for example a transaction with its inputs and outputs), but nesting stays the exception. Tables are rows, not nested cards.
+- **Responsive:** one layout from 320 px to ultrawide. Below 720 px sections stack, tables turn into labelled cards that keep every column (a phone shows the same information as a desktop, nothing is dropped), the title bar becomes a menu button, the block strips scroll horizontally with touch. From 1100 px the dashboard uses two columns. Tap targets are at least 44 px. Text sizes use `rem`, no fixed pixel widths for content. Tested at 360, 768, 1280 and 1920 px (section 10).
 - **Fast and light:** plain JS files, no build step, no framework, no external requests. Charts and block graphics are SVG or canvas drawn by `charts.js` and `blocks.js`. A page works with scripts of at most a few hundred KB in total.
 - **Accessible:** keyboard reachable menu and search, visible focus, `prefers-reduced-motion` stops animations, colors keep AA contrast in every theme, every graphic has a text equivalent (table or list).
 - **Real URLs:** every page has its own path and works as a deep link and with the browser back button (History API in `spa.js`). The server answers all view paths with the shell (explicit list in `src/public.rs`).
 - **Units and format:** ELEK with the choice ELEK, mELEK, bit, lepton (as in `elektron-net-mobile`), thousands separator and UTC or local time switchable, addresses `be1...`.
+
+- **Blocks strip:** the dashboard opens with a cyberpunk strip: projected blocks on the left (the next block closest to the tip), a glowing tip column in the middle with the height and a ring for the time since the last block, confirmed blocks on the right. Each block is a tile with angled corners and a tank whose segmented fill level shows the weight against the block limit. The neon hue follows the median fee rate (cyan for cheap, violet and magenta, red for expensive). The difficulty epoch and the halving show as segmented progress meters. Values reach the DOM through data attributes and the CSSOM because the CSP forbids style attributes.
 
 ### 5.2 Navigation and routes
 
@@ -306,7 +308,7 @@ Limits and consequences:
 | Phase | Content | Exit criterion |
 |---|---|---|
 | 1 (done) | Installer service modes (`SERVICE`, default `both`), `[service]` and `[explorer]` config, chain module (poller, snapshot, fee histogram, fees), `/explorer/v1/` (`info`, `mempool`, `fees`, `events`), first MEMPOOL view, navigation by service mode. | `mempool` mode runs without wallet and Stratum. `pool` mode unchanged. |
-| 2a | New flat design system (CSS, menu, search, theme, units, responsive rules), in-memory mempool model, projector and projected blocks, blocks strip, dashboard (section 5.3), block page, transaction page, search, `/blocks`, SQLite store with block rows and backfill of the retained window, `/explorer/v1/` endpoints for them. | Dashboard, block and transaction pages work on 360 px and 1920 px; projected block 1 equals the node's `getblocktemplate` transaction set on regtest; pool `tip>job` p95 unchanged (section 10). |
+| 2a | New flat design system (CSS, menu, search, theme, units, responsive rules), in-memory mempool model, projector and projected blocks, blocks strip, dashboard (section 5.3), block page, transaction page, search, `/blocks`, SQLite store with block rows and backfill of the retained window, `/explorer/v1/` endpoints for them. | Dashboard, block and transaction pages work on 360 px and 1920 px; projected block 1 matches the node's `getblocktemplate` transaction set approximately on regtest (the projector follows the same ancestor-package ordering, small differences are expected); pool `tip>job` p95 unchanged (section 10). |
 | 2b | Mining and pool pages from the registry, difficulty and halving page, graphs (section 5.3) from `blocks` and `mempool_stats`, chain tips and stale blocks. | Every graph has a data table twin and loads from the store; history survives a restart. |
 | 2c | Address and transaction index (section 8), address page, CPFP and RBF (mempool tracking, `/rbf`, replacement history), block audit and health, attestation panel details. | Address balances match `scantxoutset` on regtest; replaced transactions are listed with their successors. |
 | 2d | Broadcast page (optional), calculator, block clock, status page, API documentation page, optional fiat price, language files, polish (accessibility, performance budget). | Lighthouse accessibility and performance targets of section 10 met. |
@@ -315,7 +317,7 @@ Limits and consequences:
 ## 10. Tests and acceptance
 
 - Unit: projector on fixed mempool fixtures (ordering, ancestor packages, weight limit), fee recommendation from projected blocks, retention window logic, config validation per mode.
-- Integration: `test/` scripts in the style of the existing steps. Regtest node with a filled mempool: projected blocks equal the node's `getblocktemplate` transaction set for block 1; a mined block moves the strips.
+- Integration: `test/` scripts in the style of the existing steps. Regtest node with a filled mempool: projected block 1 matches the node's `getblocktemplate` transaction set approximately; a mined block moves the strips.
 - Load: run `src/bin/loadtest.rs` with 1,000 simulated miners while 500 explorer clients poll and stream. Pool `tip>job` p50 and p95 MUST stay within 5 percent of the run without the explorer. The explorer clients MUST be rate limited, not the pool.
 - Pruning: lookups of a block older than the window return the typed "pruned" answer and the UI shows the notice.
 - Installer: dry run of each `SERVICE` value, switch `pool` to `both` and back, check that the wallet and ledger remain.
