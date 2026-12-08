@@ -121,6 +121,7 @@ Views.block = (() => {
       <section class="xb" aria-label="${esc(T('Mining'))}">${h2('MINING')}<div>${[
         kv(T('subsidy'), elek(b.subsidy)), kv(T('fees'), elek(b.totalFees)), kv(T('reward'), elek(reward), 'hl'), kv(T('median fee'), b.medianFee == null ? '-' : rate(b.medianFee) + ' l/vB'),
         kv(T('fee range'), b.feeRange ? `${rate(b.feeRange[0])} - ${rate(b.feeRange[1])} l/vB` : '-'), kv(T('average fee'), b.avgFee == null ? '-' : rate(b.avgFee) + ' l/vB'),
+        b.pool ? kv(T('mining pool'), `<span class="poolname">${esc(b.pool)}</span> <em class="regtag" title="${esc(T('the pool confirmed this block itself, see the Elektron Net registry'))}">${esc(T('REGISTRY'))}</em>`, 'hl') : '',
         b.coinbase && b.coinbase.tag ? kv(T('miner tag'), `<span class="hash">${esc(b.coinbase.tag)}</span>`) : '',
       ].join('')}</div></section>` + headerBox() + (b.pq ? pqBox(b.pq) : '');
     paint($('#b-boxes'));

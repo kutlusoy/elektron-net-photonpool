@@ -240,6 +240,10 @@ db_path = "explorer.db"
 index_addresses = true
 # Blocks read per minute while the retained window is read back after the first start (newest first). Options: whole number >= 1. Default 600.
 backfill_blocks_per_min = 600
+# Name the pools of the Elektron Net registry on their blocks (mining page, block pages, strip). Pools report a found block to
+# POST /api/v1/pool-registry/report and the explorer asks the pool's registered url to confirm it before it attributes anything.
+# The registry url is [registry] url; needs the store (db_path). Options: true or false. Default true.
+pool_names = true
 
 [public]
 # Public pool page and read-only API on their own listener (off by default). Put a TLS reverse proxy in front: systemd/Caddyfile.example.

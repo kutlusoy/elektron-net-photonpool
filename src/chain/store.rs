@@ -45,6 +45,7 @@ pub struct Store {
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS blocks(height INTEGER PRIMARY KEY, hash TEXT NOT NULL, time INTEGER NOT NULL, size INTEGER, weight INTEGER, ntx INTEGER, fees INTEGER, subsidy INTEGER,
   median REAL, low REAL, high REAL, tag TEXT, difficulty REAL, pq_out INTEGER, pq_spends INTEGER, indexed INTEGER NOT NULL, cb_addr TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS pool_attr(hash TEXT PRIMARY KEY, name TEXT NOT NULL, time INTEGER NOT NULL) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS blocks_t ON blocks(time);
 CREATE TABLE IF NOT EXISTS mempool_stats(time INTEGER PRIMARY KEY, count INTEGER NOT NULL, vsize INTEGER NOT NULL, fees INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS txs(txid TEXT PRIMARY KEY, height INTEGER NOT NULL, pos INTEGER NOT NULL) WITHOUT ROWID;
@@ -266,8 +267,10 @@ impl Store {
             db.query_row("SELECT COUNT(*), MIN(time), MAX(time), AVG(difficulty), SUM(fees) FROM blocks WHERE time >= ?", [from], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?;
         let total = json!({"blocks": n, "first": first, "last": last, "difficulty": difficulty.unwrap_or(0.0), "fees": fees.unwrap_or(0)});
         let mut q = db.prepare_cached(
-            "SELECT CASE WHEN tag != '' THEN tag ELSE cb_addr END AS k, CASE WHEN tag != '' THEN 'tag' WHEN cb_addr != '' THEN 'address' ELSE 'unknown' END, COUNT(*), SUM(fees), SUM(subsidy), MAX(height), MAX(cb_addr)
-             FROM blocks WHERE time >= ? GROUP BY k ORDER BY COUNT(*) DESC, MAX(height) DESC LIMIT 50",
+            "SELECT CASE WHEN p.name IS NOT NULL THEN p.name WHEN b.tag != '' THEN b.tag ELSE b.cb_addr END AS k,
+                    CASE WHEN p.name IS NOT NULL THEN 'pool' WHEN b.tag != '' THEN 'tag' WHEN b.cb_addr != '' THEN 'address' ELSE 'unknown' END,
+                    COUNT(*), SUM(b.fees), SUM(b.subsidy), MAX(b.height), MAX(b.cb_addr)
+             FROM blocks b LEFT JOIN pool_attr p ON p.hash = b.hash WHERE b.time >= ? GROUP BY k ORDER BY COUNT(*) DESC, MAX(b.height) DESC LIMIT 50",
         )?;
         let rows = q
             .query_map([from], |r| {
@@ -278,6 +281,19 @@ impl Store {
             })?
             .collect::<std::result::Result<_, _>>()?;
         Ok((total, rows))
+    }
+
+    /// Remembers which pool a block hash was attributed to (kept by hash, so a reorg cannot move it to another block).
+    pub fn set_pool(&self, hash: &str, name: &str, now: i64) -> Result<()> {
+        self.db.lock().unwrap().execute("INSERT OR REPLACE INTO pool_attr(hash, name, time) VALUES(?, ?, ?)", params![hash, name, now])?;
+        Ok(())
+    }
+
+    pub fn pools(&self, limit: i64) -> Result<Vec<(String, String)>> {
+        let db = self.db.lock().unwrap();
+        let mut q = db.prepare_cached("SELECT hash, name FROM pool_attr ORDER BY time DESC LIMIT ?")?;
+        let rows = q.query_map([limit], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<std::result::Result<_, _>>()?;
+        Ok(rows)
     }
 
     pub fn size_bytes(&self) -> Result<i64> {
@@ -327,6 +343,27 @@ mod tests {
         assert_eq!(s.address_utxos("A", 10).unwrap().len(), 1);
         assert_eq!(s.tx_height("t3").unwrap(), Some(11));
         assert_eq!(s.range().unwrap(), Some((10, 11)));
+    }
+
+    #[test]
+    fn a_registry_name_beats_the_tag_and_stays_with_its_block_hash() {
+        let s = Store::open(":memory:").unwrap();
+        for (h, tag) in [(1u32, "poolA"), (2, "poolA"), (3, "other")] {
+            let mut b = block(h, &format!("h{h}"));
+            b.tag = tag.into();
+            s.put(&b).unwrap();
+        }
+        s.set_pool("h1", "Elektron PPLNS Pool", 5).unwrap();
+        s.set_pool("h3", "Elektron PPLNS Pool", 6).unwrap();
+        let (_, m) = s.miners(0).unwrap();
+        assert_eq!((m[0]["key"].as_str(), m[0]["kind"].as_str(), m[0]["blocks"].as_i64()), (Some("Elektron PPLNS Pool"), Some("pool"), Some(2)));
+        assert_eq!((m[1]["key"].as_str(), m[1]["kind"].as_str()), (Some("poolA"), Some("tag")));
+        // a reorg replaces height 1: the new block has another hash and no name
+        s.delete_from(1).unwrap();
+        s.put(&block(1, "h1b")).unwrap();
+        let (_, m) = s.miners(0).unwrap();
+        assert!(m.iter().all(|r| r["key"] != "Elektron PPLNS Pool"));
+        assert_eq!(s.pools(10).unwrap().len(), 2);
     }
 
     #[test]

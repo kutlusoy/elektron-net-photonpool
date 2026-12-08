@@ -95,7 +95,7 @@ In `both` mode the pool and the explorer run in one process with separate node c
 
 ### 3.4 Persistent store (from phase 2a)
 
-One SQLite file (`explorer.db`, `[explorer] db_path`, empty switches the store off) written only by the indexer task (`src/chain/indexer.rs`) and read by the API through the same connection (`src/chain/store.rs`, WAL mode, every call short on a blocking thread). Built so far: `blocks`, `mempool_stats`, `txs`, `outs`, `ins` and `addr_tx`. Planned: `replaced` and `pools` (attribution from the registry; today a miner is named by its coinbase text or payout address). Content:
+One SQLite file (`explorer.db`, `[explorer] db_path`, empty switches the store off) written only by the indexer task (`src/chain/indexer.rs`) and read by the API through the same connection (`src/chain/store.rs`, WAL mode, every call short on a blocking thread). Built so far: `blocks`, `mempool_stats`, `txs`, `outs`, `ins` and `addr_tx`. Also built: `pool_attr` (registry attribution, section 3.5). Planned: `replaced`. Content:
 
 | Table | Content | Retention |
 |---|---|---|
@@ -104,11 +104,15 @@ One SQLite file (`explorer.db`, `[explorer] db_path`, empty switches the store o
 | `txs` | txid to (height, position) of the block it is in, for lookup | retained window only |
 | `outs`, `ins` and `addr_tx` | per output (txid, n, address, value), per input (spent txid and n, spending txid, address and value from the prevout) and per address and transaction (position, net change); unspent outputs are the `outs` rows without an `ins` row (section 8) | retained window only |
 | `replaced` | RBF replacements seen in the mempool (replaced txid, replacing txid, time, fee delta) | 30 days |
-| `pools` | block to pool attribution from the registry and from reported blocks | forever |
+| `pool_attr` | block hash to pool name, written only after the pool confirmed the block (section 3.5); kept by hash, so a reorg never moves a name to another block | forever |
 
 Backfill: at the first start the explorer stores the tip, then follows new blocks at once and reads the retained window back block by block (`getblock` verbosity 3, which includes prevouts for unpruned blocks), newest block first, at `backfill_blocks_per_min` (default 600) so the node and the pool are not disturbed. `/explorer/v1/info` and the address page show the progress ("indexing: 63 percent, history from block X"). A block the node reports as pruned ends the backfill. Blocks older than the window can never be backfilled; their rows exist only from the day the explorer ran. A reorg is found by comparing the stored hash of the newest block with the node's, the rows from that height up are removed and the new blocks follow. When the node prunes a block its `txs`, `outs`, `ins` and `addr_tx` rows are deleted, the `blocks` row stays, so a pruned block page still shows the key figures (size, weight, fees, fee rates, miner tag, PQ counts) from the history.
 
 Mempool-side state (not persisted): the set of mempool transactions with fee, vsize, ancestors and first-seen time, kept in memory to build projected blocks, RBF replacements and CPFP packages. It is rebuilt from the node at startup.
+
+### 3.5 Pool names from the registry
+
+`src/chain/pools.rs` follows the integration guide of the registry (`elektron-net-registry`, `doc-elektron/integration-mempools.md`). `pools.txt` of `[registry] url` (default the shared registry) is fetched every 15 minutes with three quoted fields per line (type, name, url); the last good file is cached next to the store (`pools-registry.txt`) and read first at startup, and an empty or unparsable answer never replaces a good list. A report is resolved only through this list, never through a url the caller sends. The name is stored per block hash in `pool_attr`, is loaded into memory at startup and shows on the strip tiles, the block page (REGISTRY badge), `/explorer/v1/blocks` and the miner ranking of the mining page. `[explorer] pool_names = false` switches it off; it needs the store. A pool listed in `mempools.txt` as well needs no special case: the pool side (`src/registry.rs`) and the explorer side are independent.
 
 ## 4. API
 
@@ -131,7 +135,8 @@ Namespace `/explorer/v1/`, JSON, mounted on the public listener and on the opera
 | `GET /explorer/v1/address/:addr/utxos` | unspent outputs (at most 100) |
 | `GET /explorer/v1/graphs?range=6h\|1d\|7d\|30d\|all` | per bucket (about 120, at least 60 s wide) from the block history: `{t, n, difficulty, weight, fees, txs, size, pqOutputs, pqSpends, first, last}`; the client derives hash rate (difficulty times 2^32 over the block interval), interval and fill |
 | `GET /explorer/v1/graphs/mempool?range=` | the minute samples of the mempool per bucket: `{t, count, vsize, fees, peak}` |
-| `GET /explorer/v1/mining?range=1d\|7d\|30d\|all` | `{total{blocks,first,last,difficulty,fees}, miners[{key,kind,blocks,fees,subsidy,lastHeight,address}]}`; a miner is the coinbase text when there is one, else the address of the largest coinbase output |
+| `GET /explorer/v1/mining?range=1d\|7d\|30d\|all` | `{total{blocks,first,last,difficulty,fees}, miners[{key,kind,blocks,fees,subsidy,lastHeight,address}]}`; a miner is the registry pool name when the block is attributed (`kind` `pool`), else the coinbase text (`tag`), else the address of the largest coinbase output (`address`) |
+| `POST /api/v1/pool-registry/report` | body `{name, blockHash}` as in the registry protocol: 400 bad payload, 404 name not in the synced `pools.txt`, 503 pool names off, else `{attributed}`. The explorer calls `<registered url>/api/pool/identity/confirm?blockHash=` (5 s) and attributes only on `confirmed: true`; a block the node does not know yet is retried every 10 s for 30 minutes. Rate limited like the rest of the API |
 | `GET /explorer/v1/address/:addr/check` | compares the indexed balance with the node's UTXO set (`scantxoutset`): `{verdict: match \| older \| mismatch \| indexing \| behind, node{balance,nUtxo,height}, index{balance,nUtxo,from,to}, difference}`; scans run one at a time with a 2 s pause, results are cached for 60 s, a scan is cut off after 300 s |
 | `GET /explorer/v1/events` | Server-Sent Events: `tip`, `mempool` (count, vsize, fee summary), `blocks` (projected blocks changed) |
 
@@ -283,6 +288,8 @@ db_path = "explorer.db"
 index_addresses = true
 # Options: whole number >= 1. Default 600.
 backfill_blocks_per_min = 600
+# Options: true or false. Default true. Names the pools of the registry on their blocks (needs the store).
+pool_names = true
 # Options: block height, -1 = not scheduled. Default -1. The height at which witness v2 spends become standard.
 pq_activation_height = -1
 ```
@@ -327,7 +334,7 @@ Limits and consequences:
 
 ## 9. Phases
 
-Status of 2a: the dashboard with the blocks strip and the projector, the block page, the transaction page, the search, `/blocks`, the SQLite store with the block history and the backfill of the retained window are built. The address index and address page (planned for 2c) are built as well. Still open in 2a: the theme and unit switch. Of 2b the mining page, the graphs and the history survive-a-restart store are built; the registry based pool pages, the difficulty and halving page and chain tips are open.
+Status of 2a: the dashboard with the blocks strip and the projector, the block page, the transaction page, the search, `/blocks`, the SQLite store with the block history and the backfill of the retained window are built. The address index and address page (planned for 2c) are built as well. Still open in 2a: the theme and unit switch. Of 2b the mining page, the graphs and the history survive-a-restart store are built; the registry names on blocks and in the miner ranking are built; pool pages, the difficulty and halving page and chain tips are open.
 
 | Phase | Content | Exit criterion |
 |---|---|---|

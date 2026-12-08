@@ -114,6 +114,7 @@ async fn run(pool: std::sync::Arc<Pool>) -> Result<()> {
         let c = chain::Chain::connect(&pool.cfg).await?;
         tokio::spawn(c.clone().run());
         tokio::spawn(c.clone().index_run());
+        tokio::spawn(c.clone().pools_run());
         pool.event("info", "explorer module running".into());
         Some(c)
     } else {

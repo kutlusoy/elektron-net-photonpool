@@ -10,7 +10,7 @@ use axum::http::{header, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use futures_util::{Stream, StreamExt};
 use serde_json::{json, Value};
@@ -31,8 +31,8 @@ pub fn routes(chain: Arc<Chain>) -> Router {
         .route("/explorer/v1/mempool", get(|State(c): State<Arc<Chain>>| async move { Json(mempool_view(&c.snapshot().c)) }))
         .route("/explorer/v1/mempool/blocks", get(|State(c): State<Arc<Chain>>| async move { Json(projected_view(&c.snapshot().c)) }))
         .route("/explorer/v1/mempool/blocks/:n", get(|State(c): State<Arc<Chain>>, Path(n): Path<usize>| async move { cells_view(&c.snapshot().c, n) }))
-        .route("/explorer/v1/blocks/:height", get(|State(c): State<Arc<Chain>>, Path(h): Path<u32>| async move { Json(Value::Array(c.blocks_from(h).await.iter().map(block_json).collect())) }))
-        .route("/explorer/v1/blocks", get(|State(c): State<Arc<Chain>>| async move { Json(recent_view(&c.snapshot().c)) }))
+        .route("/explorer/v1/blocks/:height", get(|State(c): State<Arc<Chain>>, Path(h): Path<u32>| async move { Json(Value::Array(c.blocks_from(h).await.iter().map(|b| block_json(&c, b)).collect())) }))
+        .route("/explorer/v1/blocks", get(|State(c): State<Arc<Chain>>| async move { Json(recent_view(&c, &c.snapshot().c)) }))
         .route("/explorer/v1/difficulty", get(|State(c): State<Arc<Chain>>| async move { Json(difficulty_view(&c.snapshot().c)) }))
         .route("/explorer/v1/fees", get(|State(c): State<Arc<Chain>>| async move { Json(fees_view(&c.snapshot().c)) }))
         .route("/explorer/v1/block/:id", get(|State(c): State<Arc<Chain>>, Path(id): Path<String>| async move { reply(c.block(&id).await) }))
@@ -59,6 +59,7 @@ pub fn routes(chain: Arc<Chain>) -> Router {
             let from = q.get("from").and_then(|s| s.parse().ok()).unwrap_or_else(|| c.snapshot().c.tip.height.saturating_sub(60));
             Json(c.pq_blocks(from).await)
         }))
+        .route("/api/v1/pool-registry/report", post(pool_report))
         .route("/explorer/v1/events", get(events))
         .with_state(chain)
 }
@@ -86,6 +87,7 @@ fn info_view(c: &Chain, s: &Content) -> Value {
         "tip": {"height": s.tip.height, "hash": s.tip.hash, "time": s.tip.time},
         "pruneDepth": super::prune_depth(&c.network), "retentionFromHeight": Chain::retention_from(&c.network, s), "minDifficultyRule": super::min_difficulty_rule(&c.network),
         "index": index_view(c),
+        "poolNames": {"enabled": c.pools.enabled, "pools": c.pools.pool_count()},
         "pq": {"activationHeight": c.cfg.pq_activation_height, "confirmations": super::PQ_CONFIRMATIONS, "active": c.pq_active(s.tip.height)},
     })
 }
@@ -112,14 +114,27 @@ fn projected_view(s: &Content) -> Value {
     json!({"maxWeight": max, "blocks": blocks, "rest": {"nTx": r.n_tx, "weight": r.weight, "totalFees": r.fees}})
 }
 
-fn block_json(b: &super::BlockInfo) -> Value {
+fn block_json(c: &Chain, b: &super::BlockInfo) -> Value {
     let max = super::model::BLOCK_WEIGHT + 8_000;
     json!({"height": b.height, "hash": b.hash, "time": b.time, "nTx": b.txs, "size": b.size, "weight": b.weight, "fill": b.weight as f64 / max as f64,
-           "totalFees": b.fees, "subsidy": b.subsidy, "medianFee": b.median, "feeRange": [b.low, b.high]})
+           "totalFees": b.fees, "subsidy": b.subsidy, "medianFee": b.median, "feeRange": [b.low, b.high], "pool": c.pools.name_of(&b.hash)})
 }
 
-fn recent_view(s: &Content) -> Value {
-    Value::Array(s.recent.iter().rev().map(block_json).collect())
+fn recent_view(c: &Chain, s: &Content) -> Value {
+    Value::Array(s.recent.iter().rev().map(|b| block_json(c, b)).collect())
+}
+
+/// A pool reports a block it found; the answer follows the registry protocol (400 bad payload, 404 unknown pool, 503 off, else `attributed`).
+async fn pool_report(State(c): State<Arc<Chain>>, body: axum::body::Bytes) -> Response {
+    use super::pools::ReportError;
+    let v: Value = serde_json::from_slice(&body[..body.len().min(4096)]).unwrap_or(Value::Null);
+    let (name, hash) = (v["name"].as_str().unwrap_or(""), v["blockHash"].as_str().unwrap_or(""));
+    match c.pool_report(name, hash).await {
+        Ok(attributed) => Json(json!({"attributed": attributed})).into_response(),
+        Err(ReportError::Bad(m)) => (StatusCode::BAD_REQUEST, Json(json!({"error": m}))).into_response(),
+        Err(ReportError::Unknown) => (StatusCode::NOT_FOUND, Json(json!({"error": "pool is not in the registry"}))).into_response(),
+        Err(ReportError::Off) => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error": "pool names are switched off"}))).into_response(),
+    }
 }
 
 /// The transactions of projected block `n` as `[txid, weight, fee]`, highest fee rate first.
@@ -152,7 +167,7 @@ fn fees_view(s: &Content) -> Value {
 
 fn snapshot_event(c: &Chain, s: &Snapshot) -> Value {
     json!({"seq": s.seq, "info": info_view(c, &s.c), "mempool": mempool_view(&s.c), "fees": fees_view(&s.c),
-           "projected": projected_view(&s.c), "blocks": recent_view(&s.c), "difficulty": difficulty_view(&s.c)})
+           "projected": projected_view(&s.c), "blocks": recent_view(c, &s.c), "difficulty": difficulty_view(&s.c)})
 }
 
 /// Counts an open event stream and gives the slot back when the stream is dropped.
@@ -184,7 +199,7 @@ struct Gate {
 
 async fn guard(State(g): State<Gate>, ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request, next: Next) -> Response {
     let ip = client_ip(peer.ip(), req.headers(), g.trust_proxy);
-    let limited = req.uri().path().starts_with("/explorer/v1/");
+    let limited = req.uri().path().starts_with("/explorer/v1/") || req.uri().path().starts_with("/api/v1/");
     let mut resp = if !limited || g.limiter.allow(ip) {
         next.run(req).await
     } else {
@@ -202,6 +217,7 @@ pub async fn serve_standalone(cfg: Config, chain: Arc<Chain>) -> Result<()> {
     tracing::info!("photond {} (mempool mode) listening on {}", crate::version::release(), cfg.public.listen);
     tokio::spawn(chain.clone().run());
     tokio::spawn(chain.clone().index_run());
+    tokio::spawn(chain.clone().pools_run());
     let music = crate::music::dir(&cfg.api.music_dir, &cfg.api.ui_dir);
     let playlist = music.clone();
     let gate = Gate { limiter: Arc::new(Limiter::new(cfg.public.rate_per_min)), trust_proxy: cfg.public.trust_proxy };

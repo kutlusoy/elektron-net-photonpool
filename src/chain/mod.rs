@@ -5,6 +5,7 @@ mod blocks;
 pub mod detail;
 mod indexer;
 mod model;
+pub mod pools;
 mod poll;
 mod stats;
 pub mod store;
@@ -121,6 +122,7 @@ pub struct Chain {
     cache: std::sync::Mutex<Vec<(String, Arc<serde_json::Value>)>>,
     snap: watch::Sender<Arc<Snapshot>>,
     store: Option<Arc<Store>>,
+    pools: pools::Pools,
     scan: tokio::sync::Mutex<detail::ScanState>,
     index: std::sync::Mutex<indexer::IndexState>,
     pub hrp: &'static str,
@@ -157,6 +159,7 @@ impl Chain {
             node,
             snap,
             store,
+            pools: pools::Pools::new(cfg),
             scan: Default::default(),
             index: std::sync::Mutex::new(Default::default()),
             hrp: cfg.network().map(|n| n.hrp).unwrap_or("be"),

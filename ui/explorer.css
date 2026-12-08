@@ -264,3 +264,7 @@ a.addr:hover, a.addr:focus-visible { text-decoration: underline dotted; }
 .share .meter { display: inline-grid; width: 96px; vertical-align: middle; margin: 0 6px 0 0; }
 @media (max-width: 720px) { .gg { grid-template-columns: minmax(0, 1fr); } .gwrap { height: 160px; } }
 @media (max-width: 720px) { .share { white-space: normal; } .share .meter { width: 64px; } .xt td { min-width: 0; overflow-wrap: anywhere; } }
+
+.poolname { color: var(--c1); text-shadow: 0 0 8px color-mix(in srgb, var(--c1) 45%, transparent); font-weight: 600; }
+.tile dd.poolname { overflow: hidden; text-overflow: ellipsis; max-width: 11ch; }
+.regtag { font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .1em; color: #021014; background: var(--c1); padding: 0 6px; vertical-align: middle; box-shadow: 0 0 8px color-mix(in srgb, var(--c1) 50%, transparent); }

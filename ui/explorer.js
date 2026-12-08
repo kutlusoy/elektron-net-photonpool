@@ -113,7 +113,7 @@ function tile(kind, b, i) {
     <header><b>${esc(head)}</b>${pq ? `<i class="pqchip" title="${esc(T('post-quantum payments in this block'))}">PQ ${num(pq.spends || pq.outputs)}</i>` : ''}<span>${esc(when)}</span></header>
     <div class="tank" aria-hidden="true"><i></i><em>${f.toFixed(f < 10 ? 1 : 0)}%</em></div>
     <div class="med">~${rate(b.medianFee || 0)}<small> l/vB</small></div>
-    <dl><dt>${esc(T('range'))}</dt><dd>${range}</dd><dt>${esc(T('txs'))}</dt><dd>${num(b.nTx)}</dd><dt>${esc(T('fees'))}</dt><dd>${coins(b.totalFees)}</dd>${kind === 'conf' ? `<dt>${esc(T('size'))}</dt><dd>${wbytes(b.size)}</dd>` : `<dt>${esc(T('weight'))}</dt><dd>${(b.weight / 1000).toFixed(0)}k</dd>`}</dl>
+    <dl><dt>${esc(T('range'))}</dt><dd>${range}</dd><dt>${esc(T('txs'))}</dt><dd>${num(b.nTx)}</dd><dt>${esc(T('fees'))}</dt><dd>${coins(b.totalFees)}</dd>${kind === 'conf' ? `<dt>${esc(T('size'))}</dt><dd>${wbytes(b.size)}</dd>${b.pool ? `<dt>${esc(T('pool'))}</dt><dd class="poolname" title="${esc(b.pool)}">${esc(b.pool)}</dd>` : ''}` : `<dt>${esc(T('weight'))}</dt><dd>${(b.weight / 1000).toFixed(0)}k</dd>`}</dl>
   </${tag}>`;
 }
 

@@ -189,7 +189,7 @@ Views.mining = (() => {
       <p class="warn" id="m-note" hidden></p>
       <div class="xg" id="m-boxes"></div>
       <section class="xb xw gcard" aria-label="${esc(T('HASH RATE'))}"><h2><span>${esc(T('HASH RATE'))}</span><em id="m-hv"></em></h2><div><div class="gwrap"><canvas id="m-gc" aria-label="${esc(T('HASH RATE'))}"></canvas></div><div class="tip" id="m-gt" role="status"></div></div></section>
-      <section class="xb xw" aria-label="${esc(T('Miners'))}"><h2><span>${esc(T('MINERS'))}</span><em>${esc(T('by coinbase tag, else by payout address'))}</em></h2><div id="m-miners"></div></section>
+      <section class="xb xw" aria-label="${esc(T('Miners'))}"><h2><span>${esc(T('MINERS'))}</span><em>${esc(T('by registered pool, else coinbase tag, else payout address'))}</em></h2><div id="m-miners"></div></section>
     </main>`;
 
   function boxes(d) {
@@ -208,7 +208,7 @@ Views.mining = (() => {
     const n = d.total.blocks || 1;
     if (!d.miners.length) { $('#m-miners').innerHTML = `<p class="dim">${esc(T('no blocks in this range'))}</p>`; return; }
     const rows = d.miners.map((m, i) => {
-      const name = m.kind === 'unknown' ? span('dim', T('unknown')) : m.kind === 'address' ? `<a class="addr" href="/address/${esc(m.key)}">${esc(short(m.key, 10, 6))}</a>` : esc(m.key);
+      const name = m.kind === 'pool' ? `<span class="poolname">${esc(m.key)}</span> <em class="regtag">${esc(T('REGISTRY'))}</em>` : m.kind === 'unknown' ? span('dim', T('unknown')) : m.kind === 'address' ? `<a class="addr" href="/address/${esc(m.key)}">${esc(short(m.key, 10, 6))}</a>` : esc(m.key);
       const via = m.kind === 'tag' && m.address ? `<a class="addr dim" href="/address/${esc(m.address)}">${esc(short(m.address, 10, 6))}</a>` : '';
       return `<tr><td data-label="#">${i + 1}</td><td data-label="${esc(T('miner'))}">${name} ${via}</td><td data-label="${esc(T('blocks'))}">${num(m.blocks)}</td><td data-label="${esc(T('share'))}" class="share">${meter(m.blocks / n, 12)} ${pct(m.blocks / n)}</td><td data-label="${esc(T('fees'))}">${coins(m.fees)}</td><td data-label="${esc(T('last block'))}"><a href="/block/${esc(m.lastHeight)}">${num(m.lastHeight)}</a></td></tr>`;
     }).join('');

@@ -114,5 +114,10 @@ Review and operation
 
 - All configuration files list every option with its default and the accepted values in comments (`photond.example.toml`, `gateway.example.toml`, `docker/photond.docker.toml`, `docker/elektron.conf`, `stack/stack.conf.example`, the systemd environment templates). Tests check that the examples load, that every option of the code is documented in them and that the defaults they show are the real ones. Fixed in the pool example: the spot check budget had been written under `[payout.pplns]` instead of `[photon]`.
 
+Mempool explorer, pool names from the registry
+- Registry side of the explorer: `pools.txt` is synced every 15 minutes with a disk cache, pools report found blocks to `POST /api/v1/pool-registry/report` and a block is attributed only after the pool confirmed it on its registered url (`/api/pool/identity/confirm`). Reports for blocks the node does not know yet are retried for 30 minutes. The name is stored per block hash.
+- Pool names show on the blocks strip, the block page (REGISTRY badge) and as first choice in the miner ranking, before the coinbase tag and the payout address. `/explorer/v1/blocks` and `block/<id>` carry `pool`, `mining` lists `kind` `pool`.
+- New `[explorer] pool_names` (default true); the registry url is `[registry] url`.
+
 Known limits
 - No real ASIC hardware test yet (first one: Bitaxe, see `doc-elektron/guideline-release-and-bitaxe-test.md`), Stratum V2 not implemented, no mainnet-scale benchmark, Docker images not yet built in CI.

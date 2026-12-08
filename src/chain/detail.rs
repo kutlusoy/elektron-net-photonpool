@@ -75,6 +75,10 @@ pub fn is_hash(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+fn hash_str(h: &Value) -> &str {
+    h["hash"].as_str().unwrap_or("")
+}
+
 pub(super) fn lep(v: &Value) -> Option<i64> {
     v.as_f64().map(|x| (x * LEPTONS).round() as i64)
 }
@@ -247,7 +251,7 @@ impl Chain {
         if let Some(k) = kept {
             let w = k["weight"].as_u64();
             return Ok(json!({
-                "pruned": true, "fromHistory": true, "hash": h["hash"], "height": h["height"], "prev": h["previousblockhash"], "next": h["nextblockhash"], "time": h["time"], "medianTime": h["mediantime"],
+                "pruned": true, "fromHistory": true, "pool": self.pools.name_of(hash_str(&h)), "hash": h["hash"], "height": h["height"], "prev": h["previousblockhash"], "next": h["nextblockhash"], "time": h["time"], "medianTime": h["mediantime"],
                 "version": h["version"], "versionHex": h["versionHex"], "bits": h["bits"], "nonce": h["nonce"], "difficulty": h["difficulty"], "merkleRoot": h["merkleroot"],
                 "confirmations": h["confirmations"], "nTx": k["nTx"], "size": k["size"], "weight": k["weight"], "fill": w.map(|w| w as f64 / (super::model::BLOCK_WEIGHT + 8_000) as f64),
                 "totalFees": k["totalFees"], "subsidy": k["subsidy"], "avgFee": Value::Null, "medianFee": k["medianFee"], "feeRange": k["feeRange"],
@@ -256,7 +260,7 @@ impl Chain {
             }));
         }
         Ok(json!({
-            "pruned": data.is_none(), "hash": h["hash"], "height": h["height"], "prev": h["previousblockhash"], "next": h["nextblockhash"], "time": h["time"], "medianTime": h["mediantime"],
+            "pruned": data.is_none(), "pool": self.pools.name_of(hash_str(&h)), "hash": h["hash"], "height": h["height"], "prev": h["previousblockhash"], "next": h["nextblockhash"], "time": h["time"], "medianTime": h["mediantime"],
             "version": h["version"], "versionHex": h["versionHex"], "bits": h["bits"], "nonce": h["nonce"], "difficulty": h["difficulty"], "merkleRoot": h["merkleroot"],
             "confirmations": h["confirmations"], "nTx": h["nTx"],
             "size": stats.as_ref().and_then(|s| s["total_size"].as_u64()), "strippedSize": data.as_ref().map(|d| d["strippedsize"].clone()),

@@ -15,8 +15,28 @@ const RECENT: Duration = Duration::from_secs(30 * 60);
 const TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_FILE: usize = 1 << 20;
 
+pub type HttpClient = Client<HttpsConnector<HttpConnector>, Full<Bytes>>;
+
+pub fn http_client() -> HttpClient {
+    let connector = HttpsConnectorBuilder::new().with_webpki_roots().https_or_http().enable_http1().build();
+    Client::builder(TokioExecutor::new()).build(connector)
+}
+
+/// One request with `timeout` per phase and a 1 MiB answer cap; any non-2xx status is an error.
+pub async fn send(client: &HttpClient, req: Request<Full<Bytes>>, timeout: Duration) -> anyhow::Result<Vec<u8>> {
+    let resp = tokio::time::timeout(timeout * 2, client.request(req)).await??;
+    if !resp.status().is_success() { anyhow::bail!("HTTP {}", resp.status()); }
+    let mut body = resp.into_body();
+    let mut out = Vec::new();
+    while let Some(frame) = tokio::time::timeout(timeout * 2, body.frame()).await? {
+        if let Ok(d) = frame?.into_data() { out.extend_from_slice(&d); }
+        if out.len() > MAX_FILE { anyhow::bail!("answer too large"); }
+    }
+    Ok(out)
+}
+
 pub struct Registry {
-    client: Client<HttpsConnector<HttpConnector>, Full<Bytes>>,
+    client: HttpClient,
     base: String,
     pub name: String,
     pub url: String,
@@ -27,33 +47,48 @@ pub struct Registry {
     fee: Mutex<Option<(Instant, f64)>>,
 }
 
-/// Every quoted substring of a line is a field; a line needs exactly two non-empty ones (name, url), other lines are skipped.
+/// The quoted substrings of a line; whatever separates them is ignored.
+pub fn quoted(line: &str) -> Vec<String> {
+    let mut fields = Vec::new();
+    let mut rest = line;
+    while let Some(a) = rest.find('"') {
+        let tail = &rest[a + 1..];
+        let Some(b) = tail.find('"') else { break };
+        fields.push(tail[..b].trim().to_string());
+        rest = &tail[b + 1..];
+    }
+    fields
+}
+
+/// A line needs exactly two non-empty quoted fields (name, url), other lines are skipped.
 pub fn parse_mempools(text: &str) -> Vec<(String, String)> {
     text.lines()
         .filter_map(|line| {
-            let mut fields = Vec::new();
-            let mut rest = line;
-            while let Some(a) = rest.find('"') {
-                let tail = &rest[a + 1..];
-                let Some(b) = tail.find('"') else { break };
-                fields.push(tail[..b].trim().to_string());
-                rest = &tail[b + 1..];
-            }
+            let fields = quoted(line);
             (fields.len() == 2 && fields.iter().all(|f| !f.is_empty())).then(|| (fields[0].clone(), fields[1].clone()))
+        })
+        .collect()
+}
+
+/// A line needs exactly three non-empty quoted fields (type, name, url), other lines are skipped.
+pub fn parse_pools(text: &str) -> Vec<(String, String, String)> {
+    text.lines()
+        .filter_map(|line| {
+            let f = quoted(line);
+            (f.len() == 3 && f.iter().all(|x| !x.is_empty())).then(|| (f[0].clone(), f[1].clone(), f[2].clone()))
         })
         .collect()
 }
 
 impl Registry {
     pub fn new(cfg: &Config) -> Self {
-        let connector = HttpsConnectorBuilder::new().with_webpki_roots().https_or_http().enable_http1().build();
         let base = cfg.registry.url.trim().trim_end_matches('/').to_string();
         let name = if cfg.registry.name.trim().is_empty() { cfg.public.name.trim().to_string() } else { cfg.registry.name.trim().to_string() };
         let url = if cfg.public.stratum_host.is_empty() { String::new() } else { format!("https://{}", cfg.public.stratum_host) };
         // the shared registry only knows mainnet; a custom registry url (tests, forks) is honoured on any network
         let active = cfg.registry.enabled && !name.is_empty() && (cfg.pool.network == "mainnet" || base != DEFAULT_URL);
         let cache = std::path::Path::new(&cfg.ledger.path).with_file_name("mempools-registry.txt");
-        Self { client: Client::builder(TokioExecutor::new()).build(connector), base, name, url, active, cache, mempools: Mutex::new(Vec::new()), recent: Mutex::new(HashMap::new()), fee: Mutex::new(None) }
+        Self { client: http_client(), base, name, url, active, cache, mempools: Mutex::new(Vec::new()), recent: Mutex::new(HashMap::new()), fee: Mutex::new(None) }
     }
 
     /// Recommended fee rate (sat/vB, the one-hour target) from the explorer's `/api/v1/fees/recommended`, cached for a minute.
@@ -79,15 +114,7 @@ impl Registry {
     }
 
     async fn request(&self, req: Request<Full<Bytes>>) -> anyhow::Result<Vec<u8>> {
-        let resp = tokio::time::timeout(TIMEOUT * 2, self.client.request(req)).await??;
-        if !resp.status().is_success() { anyhow::bail!("HTTP {}", resp.status()); }
-        let mut body = resp.into_body();
-        let mut out = Vec::new();
-        while let Some(frame) = tokio::time::timeout(TIMEOUT * 2, body.frame()).await? {
-            if let Ok(d) = frame?.into_data() { out.extend_from_slice(&d); }
-            if out.len() > MAX_FILE { anyhow::bail!("answer too large"); }
-        }
-        Ok(out)
+        send(&self.client, req, TIMEOUT).await
     }
 
     pub async fn refresh(&self) -> anyhow::Result<usize> {
