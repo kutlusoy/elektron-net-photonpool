@@ -298,3 +298,13 @@ a.addr:hover, a.addr:focus-visible { text-decoration: underline dotted; }
 .bx { width: 100%; box-sizing: border-box; background: transparent; color: var(--c1); border: 1px solid var(--line); font: inherit; padding: 8px; resize: vertical; word-break: break-all; }
 .bx:focus { outline: 1px solid var(--c1); }
 #b-out { margin-top: 10px; word-break: break-all; }
+
+.csv { margin-left: 12px; font-size: 12px; letter-spacing: .08em; border: 1px solid var(--line); padding: 2px 8px; text-decoration: none; color: var(--c1); }
+.csv:hover, .csv:focus-visible { border-color: var(--c1); }
+.apirow { display: grid; grid-template-columns: 52px minmax(0, 2fr) minmax(0, 3fr); gap: 4px 12px; padding: 6px 0; border-bottom: 1px dashed color-mix(in srgb, var(--c1) 12%, transparent); align-items: baseline; }
+.apirow code { word-break: break-all; color: var(--c1); }
+.apim { font-size: 11px; letter-spacing: .08em; text-align: center; border: 1px solid var(--line); padding: 0 4px; }
+.apim.m-post { color: var(--warn, #fa0); }
+.apim.m-ws { color: var(--ok, #0f8); }
+.apit { color: var(--dim); }
+@media (max-width: 899px) { .apirow { grid-template-columns: 52px minmax(0, 1fr); } .apit { grid-column: 1 / -1; } }

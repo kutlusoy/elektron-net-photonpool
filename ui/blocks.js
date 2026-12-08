@@ -336,7 +336,7 @@ Views.address = (() => {
       <p class="warn" id="a-note" hidden></p>
       <div class="xg" id="a-boxes"></div>
       <section class="xb xw" id="a-pend" hidden aria-label="${esc(T('Unconfirmed transactions'))}">${h2('UNCONFIRMED', 'in the mempool, not in a block yet', 'a-pcount')}<div id="a-ptxs"></div></section>
-      <section class="xb xw" id="a-txsec" hidden aria-label="${esc(T('Transactions'))}">${h2('TRANSACTIONS', '', 'a-count')}<div id="a-txs"></div><div class="more"><button type="button" id="a-more" hidden>${esc(T('LOAD MORE'))}</button></div></section>
+      <section class="xb xw" id="a-txsec" hidden aria-label="${esc(T('Transactions'))}">${h2('TRANSACTIONS', '', 'a-count')}<div id="a-txs"></div><div class="more"><button type="button" id="a-more" hidden>${esc(T('LOAD MORE'))}</button> <a class="csv" id="a-csv" href="#" download>CSV</a></div></section>
       <section class="xb xw" id="a-chk" hidden aria-label="${esc(T('Check against the node'))}">${h2('CHECK AGAINST THE NODE')}<div><p class="dim">${esc(T('The node scans its whole set of unspent outputs for this address and the result is compared with the index.'))}</p><p id="a-chkres" role="status"></p><button type="button" id="a-chkbtn">${esc(T('CHECK'))}</button></div></section>
       <section class="xb xw" id="a-usec" hidden aria-label="${esc(T('Unspent outputs'))}">${h2('UNSPENT OUTPUTS')}<div id="a-utxos"></div></section>
     </main>`;
@@ -440,6 +440,7 @@ Views.address = (() => {
     shown = 0; last = null; loading = false; incomplete = false; lastN = null;
     document.title = pageTitle(T('Address') + ' ' + short(addr, 8, 4));
     root.innerHTML = TEMPLATE();
+    { const c = root.querySelector('#a-csv'); if (c) c.href = '/explorer/v1/export/address/' + encodeURIComponent(addr) + '/txs.csv'; }
     Ex.bindSearch(root);
     copyHandler(root, offs);
     $('#a-more').addEventListener('click', more);
@@ -553,7 +554,7 @@ Views.blocks = (() => {
     <main class="ex">
       ${Ex.searchHtml()}
       <section class="xb xw" id="l-forks" aria-label="${esc(T('Forks'))}" hidden></section>
-      <section class="xb xw" aria-label="${esc(T('Blocks'))}">${h2('BLOCKS', 'newest first', '')}<div id="l-body"></div><div class="more"><button type="button" id="l-more">${esc(T('LOAD OLDER'))}</button></div></section>
+      <section class="xb xw" aria-label="${esc(T('Blocks'))}">${h2('BLOCKS', 'newest first', '')}<div id="l-body"></div><div class="more"><button type="button" id="l-more">${esc(T('LOAD OLDER'))}</button> <a class="csv" href="/explorer/v1/export/blocks.csv?count=100" download>CSV</a></div></section>
     </main>`;
 
   function render() {

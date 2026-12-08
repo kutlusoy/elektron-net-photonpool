@@ -64,6 +64,24 @@ pub fn routes(chain: Arc<Chain>) -> Router {
         }))
         .route("/api/v1/pool-registry/report", post(pool_report))
         .merge(compat_routes())
+        .route("/explorer/v1/export/graphs.csv", get(|State(c): State<Arc<Chain>>, Query(q): Query<HashMap<String, String>>| async move {
+            let r = q.get("range").map(String::as_str).unwrap_or("1d").to_string();
+            csv_file(&format!("graphs-{r}.csv"), c.export_graphs(&r).await)
+        }))
+        .route("/explorer/v1/export/mining.csv", get(|State(c): State<Arc<Chain>>, Query(q): Query<HashMap<String, String>>| async move {
+            let r = q.get("range").map(String::as_str).unwrap_or("1d").to_string();
+            csv_file(&format!("miners-{r}.csv"), c.export_mining(&r).await)
+        }))
+        .route("/explorer/v1/export/blocks.csv", get(|State(c): State<Arc<Chain>>, Query(q): Query<HashMap<String, String>>| async move {
+            let tip = c.snapshot().c.tip.height;
+            let count = q.get("count").and_then(|s| s.parse().ok()).unwrap_or(100u32);
+            let from = q.get("from").and_then(|s| s.parse().ok()).unwrap_or_else(|| tip.saturating_sub(count.saturating_sub(1)));
+            csv_file(&format!("blocks-{from}.csv"), c.export_blocks(from, count).await)
+        }))
+        .route("/explorer/v1/export/address/:addr/txs.csv", get(|State(c): State<Arc<Chain>>, Path(a): Path<String>| async move {
+            let name: String = a.chars().filter(|ch| ch.is_ascii_alphanumeric()).take(80).collect();
+            csv_file(&format!("address-{name}.csv"), c.export_address(&a).await)
+        }))
         .route("/explorer/v1/fiat", get(|State(c): State<Arc<Chain>>| async move { Json(c.fiat_view()) }))
         .route("/explorer/v1/tx", post(broadcast))
         .route("/explorer/v1/events", get(events))
@@ -190,11 +208,143 @@ fn compat_routes() -> Router<Arc<Chain>> {
         .route("/api/tx/:txid/hex", get(|State(c): S, Path(id): Path<String>| async move {
             text_error(c.tx(&id, None).await.and_then(|t| t["hex"].as_str().map(String::from).ok_or(DetailError::NotFound)))
         }))
+        .route("/api/v1/fees/precise", get(|State(c): S| async move { Json(k::fees(&fees_view(&c.snapshot().c))) }))
+        .route("/api/v1/fees/target/:n", get(|State(c): S, Path(n): Path<u32>| async move { reply(fee_target(&c, n).await) }))
+        .route("/api/mempool/txids", get(|State(c): S| async move { reply(c.mempool_txids().await) }))
+        .route("/api/mempool/recent", get(|State(c): S| async move { reply(c.mempool_recent().await) }))
+        .route("/api/block/:hash/txids", get(|State(c): S, Path(id): Path<String>| async move { reply(c.block_txids(&id).await) }))
+        .route("/api/block/:hash/txs", get(|State(c): S, Path(id): Path<String>| async move { reply(c.compat_block_txs(&id, 0).await) }))
+        .route("/api/block/:hash/txs/:start", get(|State(c): S, Path((id, start)): Path<(String, usize)>| async move { reply(c.compat_block_txs(&id, start).await) }))
+        .route("/api/block/:hash/raw", get(|State(c): S, Path(id): Path<String>| async move { binary(c.block_raw(&id).await) }))
+        .route("/api/tx/:txid/raw", get(|State(c): S, Path(id): Path<String>| async move {
+            binary(c.tx(&id, None).await.and_then(|t| t["hex"].as_str().map(String::from).ok_or(DetailError::NotFound)))
+        }))
+        .route("/api/tx/:txid/outspends", get(|State(c): S, Path(id): Path<String>| async move { reply(c.outspends(&id).await) }))
+        .route("/api/tx/:txid/outspend/:vout", get(|State(c): S, Path((id, vout)): Path<(String, usize)>| async move {
+            reply(c.outspends(&id).await.and_then(|v| v.get(vout).cloned().ok_or(DetailError::NotFound)))
+        }))
+        .route("/api/v1/cpfp/:txid", get(|State(c): S, Path(id): Path<String>| async move { reply(c.tx(&id, None).await.map(|t| k::cpfp(&t))) }))
+        .route("/api/address/:addr/utxo", get(|State(c): S, Path(a): Path<String>| async move { reply(c.address_utxos(&a).await.map(|v| k::utxos(&v))) }))
+        .route("/api/address/:addr/txs/chain", get(|State(c): S, Path(a): Path<String>| async move { reply(c.compat_address_split(&a, true, None).await) }))
+        .route("/api/address/:addr/txs/chain/:last", get(|State(c): S, Path((a, last)): Path<(String, String)>| async move { reply(c.compat_address_split(&a, true, Some(&last)).await) }))
+        .route("/api/address/:addr/txs/mempool", get(|State(c): S, Path(a): Path<String>| async move { reply(c.compat_address_split(&a, false, None).await) }))
+        .route("/api/v1/validate-address/:addr", get(|State(c): S, Path(a): Path<String>| async move {
+            let script = crate::addr::script_for_address(a.trim(), c.hrp).ok();
+            Json(k::validate(&a, script.as_deref()))
+        }))
+        .route("/api/v1/mining/pools", get(|State(c): S| async move { reply(c.mining("1d").await.map(|m| k::pools(&m))) }))
+        .route("/api/v1/mining/pools/:period", get(|State(c): S, Path(p): Path<String>| async move { reply(c.mining(k::range_of(&p)).await.map(|m| k::pools(&m))) }))
+        .route("/api/v1/mining/hashrate/:period", get(|State(c): S, Path(p): Path<String>| async move { reply(c.graphs(k::range_of(&p)).await.map(|g| k::hashrate(&g))) }))
+        .route("/api/v1/mining/difficulty-adjustments", get(|State(c): S| async move { Json(k::difficulty_adjustments(&c.difficulty_history().await)) }))
+        .route("/api/v1/replacements", get(|State(c): S| async move { Json(k::replacements(&c.replaced().await)) }))
+        .route("/api/v1/prices", get(move |State(c): S| async move { Json(k::prices(&c.fiat_view(), now())) }))
+        .route("/api/v1/historical-price", get(move |State(c): S| async move { Json(json!({"prices": [k::prices(&c.fiat_view(), now())], "exchangeRates": {}})) }))
+        .route("/api/v1/ws", get(ws))
         .route("/api/tx", post(compat_broadcast))
         .route("/api/address/:addr", get(|State(c): S, Path(a): Path<String>| async move { reply(c.address(&a).await.map(|v| k::address(&v))) }))
         .route("/api/address/:addr/txs", get(|State(c): S, Path(a): Path<String>, Query(q): Query<HashMap<String, String>>| async move {
             reply(c.compat_address_txs(&a, q.get("after_txid").map(String::as_str)).await)
         }))
+}
+
+
+fn csv_file(name: &str, r: Result<String, DetailError>) -> Response {
+    match r {
+        Ok(body) => ([(header::CONTENT_TYPE, "text/csv; charset=utf-8".to_string()), (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{name}\""))], body).into_response(),
+        Err(e) => reply(Err(e)),
+    }
+}
+
+fn binary(r: Result<String, DetailError>) -> Response {
+    match r.and_then(|h| hex::decode(h).map_err(|_| DetailError::NotFound)) {
+        Ok(b) => ([(header::CONTENT_TYPE, "application/octet-stream")], b).into_response(),
+        Err(e) => text_error(Err(e)),
+    }
+}
+
+/// What to pay to be confirmed within `n` blocks: the cheapest projected block among the first `n`, and the node's own estimate.
+async fn fee_target(c: &Chain, n: u32) -> Result<Value, DetailError> {
+    if !(1..=1008).contains(&n) {
+        return Err(DetailError::Bad("the target is 1 to 1008 blocks"));
+    }
+    let snap = c.snapshot();
+    let m = &snap.c.mempool;
+    let minimum = snap.c.fees.minimum;
+    let idx = (n as usize).min(m.projected.len().max(1)) - 1;
+    let full = m.projected.len() >= n as usize || m.rest.n_tx > 0;
+    let projected = if full { m.projected.get(idx).map(|b| b.low.max(minimum)).unwrap_or(minimum) } else { minimum };
+    let node = c.rpc("estimatesmartfee", json!([n])).await.ok().and_then(|v| v["feerate"].as_f64()).map(super::lepton_per_vb);
+    let recommended = projected.max(node.unwrap_or(0.0)).max(minimum);
+    Ok(json!({"target": n, "projected": projected, "node": node, "minimum": minimum, "recommended": recommended}))
+}
+
+/// The live feed of mempool.space (`/api/v1/ws`): `{"action": "init"}`, `{"action": "want", "data": ["blocks", "stats", "mempool-blocks"]}` and `{"action": "ping"}`.
+async fn ws(State(c): State<Arc<Chain>>, up: axum::extract::ws::WebSocketUpgrade) -> Response {
+    use axum::extract::ws::Message;
+    if c.streams.fetch_add(1, Ordering::Relaxed) >= MAX_STREAMS {
+        c.streams.fetch_sub(1, Ordering::Relaxed);
+        return (StatusCode::SERVICE_UNAVAILABLE, "too many open streams").into_response();
+    }
+    let slot = StreamSlot(c.clone());
+    up.max_message_size(4096).on_upgrade(move |mut sock| async move {
+        let c = slot.0.clone();
+        let mut rx = c.subscribe();
+        let mut want: std::collections::HashSet<String> = Default::default();
+        let mut last_tip = String::new();
+        loop {
+            tokio::select! {
+                changed = rx.changed() => {
+                    if changed.is_err() { break; }
+                    let snap = rx.borrow_and_update().clone();
+                    if push(&mut sock, &c, &snap, &want, &mut last_tip).await.is_err() { break; }
+                }
+                msg = sock.recv() => {
+                    let Some(Ok(msg)) = msg else { break };
+                    let Message::Text(t) = msg else { continue };
+                    let v: Value = serde_json::from_str(&t).unwrap_or(Value::Null);
+                    match v["action"].as_str() {
+                        Some("want") => {
+                            want = v["data"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect();
+                            last_tip.clear();
+                            let snap = c.snapshot();
+                            if push(&mut sock, &c, &snap, &want, &mut last_tip).await.is_err() { break; }
+                        }
+                        Some("ping") => { if sock.send(Message::Text(json!({"pong": true}).to_string())).await.is_err() { break; } }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        drop(slot);
+    })
+}
+
+async fn push(sock: &mut axum::extract::ws::WebSocket, c: &Chain, snap: &Snapshot, want: &std::collections::HashSet<String>, last_tip: &mut String) -> Result<(), axum::Error> {
+    use super::compat as k;
+    use axum::extract::ws::Message;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let mut out = json!({});
+    if want.contains("stats") {
+        out["mempoolInfo"] = k::mempool(&mempool_view(&snap.c));
+        out["fees"] = k::fees(&fees_view(&snap.c));
+        out["da"] = k::difficulty_adjustment(&difficulty_view(&snap.c), now);
+    }
+    if want.contains("mempool-blocks") {
+        out["mempool-blocks"] = k::mempool_blocks(&projected_view(&snap.c));
+    }
+    if want.contains("blocks") && *last_tip != snap.c.tip.hash {
+        let blocks: Vec<Value> = snap.c.recent.iter().rev().take(8).map(|b| k::block(&block_json(c, b))).collect();
+        if last_tip.is_empty() {
+            out["blocks"] = Value::Array(blocks);
+        } else if let Some(b) = blocks.first() {
+            out["block"] = b.clone();
+        }
+        *last_tip = snap.c.tip.hash.clone();
+    }
+    if out.as_object().is_none_or(|o| o.is_empty()) {
+        return Ok(());
+    }
+    sock.send(Message::Text(out.to_string())).await
 }
 
 /// The ten blocks up to `from` (default: the tip), newest first.
@@ -344,7 +494,7 @@ pub async fn serve_standalone(cfg: Config, chain: Arc<Chain>) -> Result<()> {
     let playlist = music.clone();
     let gate = Gate { limiter: Arc::new(Limiter::new(cfg.public.rate_per_min)), trust_proxy: cfg.public.trust_proxy };
     let app = routes(chain)
-        .merge(crate::public::assets(&cfg.api.ui_dir, &["/", "/block/*id", "/tx/*txid", "/blocks", "/mempool-block/*n", "/address/*addr", "/mining", "/graphs", "/rbf", "/difficulty", "/broadcast"]))
+        .merge(crate::public::assets(&cfg.api.ui_dir, &["/", "/block/*id", "/tx/*txid", "/blocks", "/mempool-block/*n", "/address/*addr", "/mining", "/graphs", "/rbf", "/difficulty", "/broadcast", "/api-docs"]))
         .route("/music/playlist.json", get(move || crate::music::playlist_response(playlist.clone())))
         .nest_service("/music", crate::music::files(music))
         .layer(middleware::from_fn_with_state(gate, guard));

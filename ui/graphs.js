@@ -125,7 +125,7 @@ Views.graphs = (() => {
   const TEMPLATE = () => `<div class="statusline" id="statusline" role="status" aria-live="off"></div>
     <main class="ex">
       ${Ex.searchHtml()}
-      <div class="xhead"><h1 class="xh"><span>${esc(T('GRAPHS'))}</span></h1>${tabs(range, RANGES)}</div>
+      <div class="xhead"><h1 class="xh"><span>${esc(T('GRAPHS'))}</span></h1>${tabs(range, RANGES)}<a class="csv" data-csv="graphs" href="/explorer/v1/export/graphs.csv?range=${range}" download>CSV</a></div>
       <p class="warn" id="g-note" hidden></p>
       <div class="gg">${[...SERIES, ...MEMPOOL].map(card).join('')}</div>
     </main>`;
@@ -167,6 +167,7 @@ Views.graphs = (() => {
       if (!b) return;
       range = b.dataset.range;
       root.querySelectorAll('[data-range]').forEach((x) => x.classList.toggle('on', x === b));
+      root.querySelectorAll('[data-csv]').forEach((a) => { a.href = '/explorer/v1/export/' + a.dataset.csv + '.csv?range=' + range; });
       load();
     });
     if (window.ResizeObserver) { ro = new ResizeObserver(() => Object.values(plots).forEach((p) => p.redraw())); ro.observe(root); }
@@ -185,7 +186,7 @@ Views.mining = (() => {
   const TEMPLATE = () => `<div class="statusline" id="statusline" role="status" aria-live="off"></div>
     <main class="ex">
       ${Ex.searchHtml()}
-      <div class="xhead"><h1 class="xh"><span>${esc(T('MINING'))}</span></h1>${tabs(range, ['1d', '7d', '30d', 'all'])}</div>
+      <div class="xhead"><h1 class="xh"><span>${esc(T('MINING'))}</span></h1>${tabs(range, ['1d', '7d', '30d', 'all'])}<a class="csv" data-csv="mining" href="/explorer/v1/export/mining.csv?range=${range}" download>CSV</a></div>
       <p class="warn" id="m-note" hidden></p>
       <div class="xg" id="m-boxes"></div>
       <section class="xb xw gcard" aria-label="${esc(T('HASH RATE'))}"><h2><span>${esc(T('HASH RATE'))}</span><em id="m-hv"></em></h2><div><div class="gwrap"><canvas id="m-gc" aria-label="${esc(T('HASH RATE'))}"></canvas></div><div class="tip" id="m-gt" role="status"></div></div></section>
@@ -243,6 +244,7 @@ Views.mining = (() => {
       if (!b) return;
       range = b.dataset.range;
       root.querySelectorAll('[data-range]').forEach((x) => x.classList.toggle('on', x === b));
+      root.querySelectorAll('[data-csv]').forEach((a) => { a.href = '/explorer/v1/export/' + a.dataset.csv + '.csv?range=' + range; });
       load();
     });
     if (window.ResizeObserver) { ro = new ResizeObserver(() => plot.redraw()); ro.observe($('#m-gc').parentElement); }

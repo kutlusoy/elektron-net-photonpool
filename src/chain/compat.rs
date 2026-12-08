@@ -88,9 +88,148 @@ pub fn address(a: &Value) -> Value {
     })
 }
 
+/// A mempool.space period (`24h`, `3d`, `1w`, `1m`, `3m` ... `all`) as one of the ranges the history knows.
+pub fn range_of(period: &str) -> &'static str {
+    match period {
+        "6h" => "6h",
+        "24h" | "1d" => "1d",
+        "3d" | "1w" | "7d" => "7d",
+        "1m" | "30d" => "30d",
+        _ => "all",
+    }
+}
+
+/// `/api/address/:addr/utxo`
+pub fn utxos(rows: &Value) -> Value {
+    Value::Array(rows.as_array().into_iter().flatten().map(|r| json!({"txid": r["txid"], "vout": r["n"], "status": {"confirmed": true, "block_height": r["height"]}, "value": r["value"]})).collect())
+}
+
+/// `/api/v1/replacements`: one tree per replacement, the replaced transactions below it.
+pub fn replacements(list: &Value) -> Value {
+    let rate = |fee: &Value, vsize: &Value| match (fee.as_f64(), vsize.as_f64()) {
+        (Some(f), Some(v)) if v > 0.0 => f / v,
+        _ => 0.0,
+    };
+    Value::Array(list.as_array().into_iter().flatten().map(|r| {
+        let full = r["signalled"] != json!(true);
+        json!({
+            "tx": {"txid": r["by"], "fee": r["byFee"], "vsize": r["byVsize"], "value": 0, "rate": rate(&r["byFee"], &r["byVsize"]), "fullRbf": full},
+            "time": r["time"], "fullRbf": full,
+            "replaces": [{"tx": {"txid": r["txid"], "fee": r["fee"], "vsize": r["vsize"], "value": 0, "rate": rate(&r["fee"], &r["vsize"]), "fullRbf": full}, "time": r["time"], "interval": 0, "fullRbf": full, "replaces": []}],
+        })
+    }).collect())
+}
+
+/// `/api/v1/mining/pools/:period`: the miner ranking, a pool, a coinbase tag or a payout address each.
+pub fn pools(m: &Value) -> Value {
+    let total = m["total"]["blocks"].as_u64().unwrap_or(0);
+    let list: Vec<Value> = m["miners"].as_array().into_iter().flatten().enumerate().map(|(i, p)| {
+        let blocks = p["blocks"].as_u64().unwrap_or(0);
+        json!({"poolId": i + 1, "name": p["key"], "link": "", "blockCount": blocks, "rank": i + 1, "emptyBlocks": 0, "slug": p["key"], "share": if total > 0 { blocks as f64 / total as f64 } else { 0.0 }})
+    }).collect();
+    json!({"pools": list, "blockCount": total, "lastEstimatedHashrate": null})
+}
+
+/// `/api/v1/mining/hashrate/:period`: hash rate from the difficulty and the block interval of every bucket.
+pub fn hashrate(g: &Value) -> Value {
+    let pts = g["points"].as_array().cloned().unwrap_or_default();
+    let rate = |p: &Value| {
+        let (n, first, last, d) = (p["n"].as_f64().unwrap_or(0.0), p["first"].as_f64().unwrap_or(0.0), p["last"].as_f64().unwrap_or(0.0), p["difficulty"].as_f64().unwrap_or(0.0));
+        (n > 1.0 && last > first).then(|| d * 4294967296.0 / ((last - first) / (n - 1.0)))
+    };
+    let hashrates: Vec<Value> = pts.iter().filter_map(|p| rate(p).map(|r| json!({"timestamp": p["t"], "avgHashrate": r}))).collect();
+    let difficulty: Vec<Value> = pts.iter().map(|p| json!({"time": p["t"], "difficulty": p["difficulty"]})).collect();
+    json!({"hashrates": hashrates, "difficulty": difficulty, "currentHashrate": hashrates.last().map(|h| h["avgHashrate"].clone()), "currentDifficulty": difficulty.last().map(|d| d["difficulty"].clone())})
+}
+
+/// `/api/v1/mining/difficulty-adjustments`: `[time, height, difficulty, change factor]`, newest first.
+pub fn difficulty_adjustments(h: &Value) -> Value {
+    Value::Array(h.as_array().into_iter().flatten().map(|a| json!([a["time"], a["height"], a["difficulty"], a["changePct"].as_f64().map(|c| 1.0 + c / 100.0)])).collect())
+}
+
+/// `/api/v1/prices` (the one configured currency only, keyed by its code).
+pub fn prices(f: &Value, now: u64) -> Value {
+    match (f["currency"].as_str(), f["rate"].as_f64()) {
+        (Some(c), Some(r)) => json!({"time": f["time"].as_u64().unwrap_or(now), c: r}),
+        _ => json!({"time": now}),
+    }
+}
+
+/// `/api/v1/validate-address/:addr` from the script the address stands for.
+pub fn validate(addr: &str, script: Option<&[u8]>) -> Value {
+    match script {
+        Some(s) if s.len() >= 4 => {
+            let version = if s[0] == 0 { 0 } else { s[0].saturating_sub(0x50) };
+            json!({"isvalid": true, "address": addr, "scriptPubKey": hex::encode(s), "isscript": s.len() == 34 && version == 0, "iswitness": true, "witness_version": version, "witness_program": hex::encode(&s[2..])})
+        }
+        _ => json!({"isvalid": false}),
+    }
+}
+
+/// `/api/v1/cpfp/:txid` from the package of an unconfirmed transaction.
+pub fn cpfp(t: &Value) -> Value {
+    let c = &t["mempool"]["cluster"];
+    let list = |v: &Value| Value::Array(v.as_array().into_iter().flatten().map(|e| json!({"txid": e["txid"], "fee": e["fee"], "weight": e["vsize"].as_u64().unwrap_or(0) * 4})).collect());
+    json!({"ancestors": list(&c["ancestors"]), "descendants": list(&c["descendants"]), "effectiveFeePerVsize": c["effectiveRate"]})
+}
+
 const ADDRESS_TXS: usize = 25;
 
 impl Chain {
+    /// Transaction ids of a block, in block order.
+    pub async fn block_txids(&self, id: &str) -> Res<Value> {
+        let hash = self.block(id).await?["hash"].as_str().unwrap_or("").to_string();
+        let b = self.rpc_opt("getblock", json!([hash, 1])).await?.ok_or(DetailError::Pruned)?;
+        Ok(b["tx"].clone())
+    }
+
+    /// The block as the node serialises it, hex.
+    pub async fn block_raw(&self, id: &str) -> Res<String> {
+        let hash = self.block(id).await?["hash"].as_str().unwrap_or("").to_string();
+        let v = self.rpc_opt("getblock", json!([hash, 0])).await?.ok_or(DetailError::Pruned)?;
+        v.as_str().map(String::from).ok_or(DetailError::NotFound)
+    }
+
+    /// 25 transactions of a block from `start` (a multiple of 25), in the mempool.space shape.
+    pub async fn compat_block_txs(&self, id: &str, start: usize) -> Res<Value> {
+        let page = self.block_txs(id, start).await?;
+        Ok(Value::Array(page["txs"].as_array().into_iter().flatten().map(tx).collect()))
+    }
+
+    /// Whether each output of a transaction is spent. The explorer sees spent or unspent, not the spending transaction.
+    pub async fn outspends(&self, txid: &str) -> Res<Value> {
+        let t = self.tx(txid, None).await?;
+        let n = t["outputs"].as_array().map_or(0, |o| o.len());
+        let mut out = Vec::new();
+        for vout in 0..n {
+            let unspent = !self.rpc_opt("gettxout", json!([txid, vout, true])).await?.is_none_or(|v| v.is_null());
+            out.push(if unspent { json!({"spent": false}) } else { json!({"spent": true}) });
+        }
+        Ok(Value::Array(out))
+    }
+
+    /// `/api/mempool/txids`
+    pub async fn mempool_txids(&self) -> Res<Value> {
+        Ok(self.rpc("getrawmempool", json!([false])).await.map_err(DetailError::Node)?)
+    }
+
+    /// `/api/mempool/recent`: the ten newest transactions of the mempool.
+    pub async fn mempool_recent(&self) -> Res<Value> {
+        let pool = self.rpc("getrawmempool", json!([true])).await.map_err(DetailError::Node)?;
+        let mut rows: Vec<(u64, Value)> = pool.as_object().into_iter().flatten().map(|(id, e)| {
+            let fee = super::detail::lep(&e["fees"]["base"]).unwrap_or(0);
+            (e["time"].as_u64().unwrap_or(0), json!({"txid": id, "fee": fee, "vsize": e["vsize"]}))
+        }).collect();
+        rows.sort_by(|a, b| b.0.cmp(&a.0));
+        Ok(Value::Array(rows.into_iter().take(10).map(|r| r.1).collect()))
+    }
+
+    /// `/api/address/:addr/txs/chain` and `/txs/mempool`: only the confirmed or only the unconfirmed ones.
+    pub async fn compat_address_split(&self, addr: &str, confirmed: bool, after: Option<&str>) -> Res<Value> {
+        let all = self.compat_address_txs(addr, after).await?;
+        Ok(Value::Array(all.as_array().into_iter().flatten().filter(|t| (t["status"]["confirmed"] == json!(true)) == confirmed).cloned().collect()))
+    }
+
     /// `/api/address/:addr/txs`: the unconfirmed transactions, then the newest confirmed ones (25 at most per call, `after` is the txid to continue behind).
     pub async fn compat_address_txs(&self, addr: &str, after: Option<&str>) -> Res<Value> {
         let listing = self.address_txs(addr, None).await?;
@@ -162,5 +301,35 @@ mod tests {
         assert_eq!(r["nextRetargetHeight"], 4032);
         assert_eq!(r["remainingTime"], 600_000);
         assert_eq!(r["timeAvg"], 60_000.0);
+    }
+
+    #[test]
+    fn periods_map_to_known_ranges() {
+        assert_eq!((range_of("24h"), range_of("1w"), range_of("3m"), range_of("x")), ("1d", "7d", "all", "all"));
+    }
+
+    #[test]
+    fn replacement_trees_and_pool_ranking() {
+        let r = replacements(&json!([{"txid": "old", "fee": 100, "vsize": 50, "by": "new", "byFee": 400, "byVsize": 100, "signalled": false, "time": 5}]));
+        assert_eq!((r[0]["tx"]["rate"].as_f64(), r[0]["fullRbf"].clone(), r[0]["replaces"][0]["tx"]["rate"].as_f64()), (Some(4.0), json!(true), Some(2.0)));
+        let p = pools(&json!({"total": {"blocks": 4}, "miners": [{"key": "a", "blocks": 3}, {"key": "b", "blocks": 1}]}));
+        assert_eq!((p["pools"][0]["share"].as_f64(), p["pools"][1]["rank"].clone()), (Some(0.75), json!(2)));
+    }
+
+    #[test]
+    fn address_validation_reports_the_witness_program() {
+        let mut script = vec![0u8, 20];
+        script.extend([7u8; 20]);
+        let v = validate("a", Some(&script));
+        assert_eq!((v["isvalid"].clone(), v["witness_version"].clone(), v["isscript"].clone()), (json!(true), json!(0), json!(false)));
+        assert_eq!(validate("a", None)["isvalid"], json!(false));
+    }
+
+    #[test]
+    fn hash_rate_needs_two_blocks_in_a_bucket() {
+        let g = json!({"points": [{"t": 1, "n": 1, "first": 5, "last": 5, "difficulty": 2.0}, {"t": 2, "n": 3, "first": 0, "last": 600, "difficulty": 2.0}]});
+        let h = hashrate(&g);
+        assert_eq!(h["hashrates"].as_array().unwrap().len(), 1);
+        assert_eq!(h["currentHashrate"].as_f64(), Some(2.0 * 4294967296.0 / 300.0));
     }
 }

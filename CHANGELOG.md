@@ -158,6 +158,13 @@ Mempool explorer, mempool.space compatible API
 - A subset of the mempool.space REST API under `/api/`, so tools written for it work against this node: `v1/fees/recommended`, `v1/fees/mempool-blocks`, `v1/difficulty-adjustment`, `mempool`, `blocks/tip/height`, `blocks/tip/hash`, `block-height/:h`, `block/:hash`, `block/:hash/status`, `blocks[/:height]` and `v1/blocks[/:height]`, `tx/:txid` (`?block=<hash>` as hint), `tx/:txid/status`, `tx/:txid/hex`, `POST tx` (raw hex, answer the txid as text; switched off with `[explorer] broadcast = false`), `address/:addr` and `address/:addr/txs`. Amounts are leptons where mempool.space says satoshi.
 - All `/api/` paths except the registry callback `/api/pool/` count against the per-IP request limit.
 
+Mempool explorer, fee estimation, full compatible API, exports, API page
+- `GET /api/v1/fees/target/:n` (1 to 1008 blocks): the cheapest of the first n projected blocks, the estimate of the node, and the larger of both as `recommended`. `/api/v1/fees/precise` added.
+- More of the mempool.space API: `mempool/txids`, `mempool/recent`, `block/:hash/{txids,txs,raw}`, `tx/:txid/{raw,outspends,outspend/:vout}`, `v1/cpfp/:txid`, `address/:addr/{utxo,txs/chain,txs/mempool}`, `v1/validate-address/:addr`, `v1/mining/{pools,hashrate,difficulty-adjustments}`, `v1/replacements`, `v1/prices`, `v1/historical-price` and the WebSocket `/api/v1/ws` (`want` for `blocks`, `stats`, `mempool-blocks`).
+- CSV exports under `/explorer/v1/export/`: `graphs.csv`, `mining.csv`, `blocks.csv`, `address/:addr/txs.csv`; a CSV link sits on the graphs, mining, blocks and address pages. Text fields that a spreadsheet would read as a formula are defused.
+- New page `/api-docs` (menu entry API) lists every public endpoint.
+- `cargo clippy` warnings of the explorer module cleared.
+
 Mempool explorer, more languages
 - The explorer is translated to Turkish, Spanish, French, Italian, Portuguese, Dutch, Polish, Russian, Swedish and Greek (`ui/lang/<code>.js`, 369 texts each, same keys as the German file). The browser language picks one on the first visit, the select next to the clock changes it; a missing text falls back to English.
 
