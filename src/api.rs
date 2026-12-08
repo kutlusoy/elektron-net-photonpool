@@ -18,7 +18,7 @@ struct Limit {
     limit: Option<usize>,
 }
 
-pub fn router(pool: Arc<Pool>) -> Router {
+pub fn router(pool: Arc<Pool>, chain: Option<Arc<crate::chain::Chain>>) -> Router {
     let ui = pool.cfg.api.ui_dir.clone();
     let music = crate::music::dir(&pool.cfg.api.music_dir, &ui);
     let shell = std::path::Path::new(&ui).join("index.html");
@@ -37,7 +37,9 @@ pub fn router(pool: Arc<Pool>) -> Router {
         .nest_service("/music", crate::music::files(music))
         .with_state(pool.clone())
         .merge(crate::public::data_router(pool))
+        .merge(chain.map(crate::chain::web::routes).unwrap_or_default())
         // the one-page app: every view path answers with the shell, the files are served from the ui directory (ops.js only here)
+        .route_service("/pool", ServeFile::new(shell.clone()))
         .route_service("/engine", ServeFile::new(shell.clone()))
         .route_service("/ops", ServeFile::new(shell.clone()))
         .route_service("/miner", ServeFile::new(shell.clone()))

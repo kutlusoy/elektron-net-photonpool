@@ -1,6 +1,7 @@
 mod accounting;
 mod addr;
 mod api;
+mod chain;
 mod config;
 mod devices;
 mod diff;
@@ -75,8 +76,15 @@ async fn main() -> Result<()> {
     }
     match cli.cmd {
         Cmd::Run => loop {
-            match Pool::connect(config::Config::load(&cli.config)?).await {
-                Ok(pool) => return run(pool).await,
+            let cfg = config::Config::load(&cli.config)?;
+            let attempt = if cfg.runs_pool() {
+                Pool::connect(cfg).await.map(Started::Pool)
+            } else {
+                chain::Chain::connect(&cfg).await.map(|c| Started::Explorer(cfg, c))
+            };
+            match attempt {
+                Ok(Started::Pool(pool)) => return run(pool).await,
+                Ok(Started::Explorer(cfg, chain)) => return chain::web::serve_standalone(cfg, chain).await,
                 Err(e) => {
                     tracing::warn!("waiting for the node: {e:#}");
                     tokio::time::sleep(std::time::Duration::from_secs(5)).await;
@@ -86,11 +94,30 @@ async fn main() -> Result<()> {
         Cmd::Gateway { gateway_config } => photon::gateway::run(toml::from_str(&std::fs::read_to_string(&gateway_config)?)?).await,
         Cmd::PhotonLoad { load_config } => photon::loadgen::run(toml::from_str(&std::fs::read_to_string(&load_config)?)?).await,
         Cmd::PhotonPlan | Cmd::PhotonCheck => unreachable!(),
-        Cmd::Check { mine } => check(Pool::connect(config::Config::load(&cli.config)?).await?, mine).await,
+        Cmd::Check { mine } => {
+            let cfg = config::Config::load(&cli.config)?;
+            if !cfg.runs_pool() {
+                bail!("check needs the pool: service.mode is \"mempool\"");
+            }
+            check(Pool::connect(cfg).await?, mine).await
+        }
     }
 }
 
+enum Started {
+    Pool(std::sync::Arc<Pool>),
+    Explorer(config::Config, std::sync::Arc<chain::Chain>),
+}
+
 async fn run(pool: std::sync::Arc<Pool>) -> Result<()> {
+    let chain = if pool.cfg.explorer_on() {
+        let c = chain::Chain::connect(&pool.cfg).await?;
+        tokio::spawn(c.clone().run());
+        pool.event("info", "explorer module running".into());
+        Some(c)
+    } else {
+        None
+    };
     let listener = tokio::net::TcpListener::bind(&pool.cfg.api.listen).await?;
     pool.event("info", format!("photond {} listening on {}", version::release(), pool.cfg.api.listen));
     tokio::spawn(pool.registry.clone().run(pool.clone()));
@@ -98,8 +125,9 @@ async fn run(pool: std::sync::Arc<Pool>) -> Result<()> {
     tokio::spawn(pool.clone().run_accounting());
     if pool.cfg.public.enabled {
         let p = pool.clone();
+        let public_chain = chain.clone();
         tokio::spawn(async move {
-            if let Err(e) = public::serve(p.clone()).await {
+            if let Err(e) = public::serve(p.clone(), public_chain).await {
                 p.event("err", format!("public page stopped: {e}"));
             }
         });
@@ -118,7 +146,7 @@ async fn run(pool: std::sync::Arc<Pool>) -> Result<()> {
     }
     let photon = pool.photon.get().cloned();
     let flush_pool = pool.clone();
-    axum::serve(listener, api::router(pool)).with_graceful_shutdown(async { let _ = tokio::signal::ctrl_c().await; }).await?;
+    axum::serve(listener, api::router(pool, chain)).with_graceful_shutdown(async { let _ = tokio::signal::ctrl_c().await; }).await?;
     if let Err(e) = flush_pool.flush_shares().await {
         tracing::warn!("could not write the share aggregates on shutdown: {e:#}");
     }

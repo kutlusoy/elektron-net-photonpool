@@ -108,51 +108,32 @@ async fn public_events(State(st): State<St>, Query(q): Query<SinceQ>) -> Json<Va
     Json(json!({"events": events, "last": last}))
 }
 
-pub fn router(pool: Arc<Pool>) -> Router {
+pub fn router(pool: Arc<Pool>, chain: Option<Arc<crate::chain::Chain>>) -> Router {
     let st = St { limiter: Arc::new(Limiter::new(pool.cfg.public.rate_per_min)), pool: pool.clone() };
+    let explorer = chain.map(crate::chain::web::routes).unwrap_or_default();
     Router::new()
         .merge(data_routes())
-        .route("/", get(|State(s): State<St>| file(s, "index.html", "text/html; charset=utf-8")))
-        .route("/style.css", get(|State(s): State<St>| file(s, "style.css", "text/css; charset=utf-8")))
-        .route("/common.js", get(|State(s): State<St>| file(s, "common.js", "text/javascript; charset=utf-8")))
-        .route("/music.js", get(|State(s): State<St>| file(s, "music.js", "text/javascript; charset=utf-8")))
-        .route("/charts.js", get(|State(s): State<St>| file(s, "charts.js", "text/javascript; charset=utf-8")))
-        .route("/depth.js", get(|State(s): State<St>| file(s, "depth.js", "text/javascript; charset=utf-8")))
-        .route("/public.js", get(|State(s): State<St>| file(s, "public.js", "text/javascript; charset=utf-8")))
         .route("/api/pool/identity/confirm", get(identity_confirm))
         .route("/pool/identity/confirm", get(identity_confirm))
-        .route("/llms.txt", get(|State(s): State<St>| file(s, "llms.txt", "text/plain; charset=utf-8")))
-        .route("/robots.txt", get(|State(s): State<St>| file(s, "robots.txt", "text/plain; charset=utf-8")))
-        .route("/favicon.ico", get(|State(s): State<St>| file(s, "favicon.ico", "image/x-icon")))
-        .route("/engine", get(|State(s): State<St>| file(s, "index.html", "text/html; charset=utf-8")))
-        .route("/ops", get(|State(s): State<St>| file(s, "index.html", "text/html; charset=utf-8")))
-        .route("/scene3d.js", get(|State(s): State<St>| file(s, "scene3d.js", "text/javascript; charset=utf-8")))
-        .route("/vendor/three.min.js", get(|State(s): State<St>| file(s, "vendor/three.min.js", "text/javascript; charset=utf-8")))
-        .route("/flow.js", get(|State(s): State<St>| file(s, "flow.js", "text/javascript; charset=utf-8")))
-        .route("/engine.js", get(|State(s): State<St>| file(s, "engine.js", "text/javascript; charset=utf-8")))
-        .route("/miner.html", get(|State(s): State<St>| file(s, "index.html", "text/html; charset=utf-8")))
-        .route("/miner", get(|State(s): State<St>| file(s, "index.html", "text/html; charset=utf-8")))
-        .route("/miner/*address", get(|State(s): State<St>| file(s, "index.html", "text/html; charset=utf-8")))
-        .route("/stats.js", get(|State(s): State<St>| file(s, "stats.js", "text/javascript; charset=utf-8")))
-        .route("/spa.js", get(|State(s): State<St>| file(s, "spa.js", "text/javascript; charset=utf-8")))
-        .route("/miner.js", get(|State(s): State<St>| file(s, "miner.js", "text/javascript; charset=utf-8")))
+        .merge(assets(&pool.cfg.api.ui_dir, &["/", "/pool", "/engine", "/ops", "/miner.html", "/miner", "/miner/*address"]))
         .route("/music/playlist.json", get(|State(s): State<St>| crate::music::playlist_response(crate::music::dir(&s.pool.cfg.api.music_dir, &s.pool.cfg.api.ui_dir))))
         .nest_service("/music", crate::music::files(crate::music::dir(&pool.cfg.api.music_dir, &pool.cfg.api.ui_dir)))
-        .layer(middleware::from_fn_with_state(st.clone(), guard))
-        .with_state(st)
+        .with_state(st.clone())
+        .merge(explorer)
+        .layer(middleware::from_fn_with_state(st, guard))
 }
 
-pub async fn serve(pool: Arc<Pool>) -> Result<()> {
+pub async fn serve(pool: Arc<Pool>, chain: Option<Arc<crate::chain::Chain>>) -> Result<()> {
     let listener = tokio::net::TcpListener::bind(&pool.cfg.public.listen).await?;
     pool.event("info", format!("public pool page on {}", pool.cfg.public.listen));
-    axum::serve(listener, router(pool).into_make_service_with_connect_info::<SocketAddr>()).await?;
+    axum::serve(listener, router(pool, chain).into_make_service_with_connect_info::<SocketAddr>()).await?;
     Ok(())
 }
 
 async fn guard(State(st): State<St>, ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request, next: Next) -> Response {
     let ip = client_ip(peer.ip(), req.headers(), st.pool.cfg.public.trust_proxy);
     // only the data API is rate limited: a page view fetches about ten static files, and the music streams in ranges
-    let limited = req.uri().path().starts_with("/public/v1/");
+    let limited = req.uri().path().starts_with("/public/v1/") || req.uri().path().starts_with("/explorer/v1/");
     let mut resp = if !limited || st.limiter.allow(ip) {
         next.run(req).await
     } else {
@@ -160,12 +141,49 @@ async fn guard(State(st): State<St>, ConnectInfo(peer): ConnectInfo<SocketAddr>,
         r.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("10"));
         r
     };
+    harden(&mut resp);
+    resp
+}
+
+/// Security and cache headers of every answer of a public listener.
+pub fn harden(resp: &mut Response) {
     let h = resp.headers_mut();
     h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(CSP));
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     h.entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static("public, max-age=5"));
-    resp
+}
+
+/// Static files of the web UI that a public listener serves (explicit list: the operator script ops.js is never among them).
+const ASSETS: &[(&str, &str, &str)] = &[
+    ("/style.css", "style.css", "text/css; charset=utf-8"),
+    ("/common.js", "common.js", "text/javascript; charset=utf-8"),
+    ("/music.js", "music.js", "text/javascript; charset=utf-8"),
+    ("/charts.js", "charts.js", "text/javascript; charset=utf-8"),
+    ("/depth.js", "depth.js", "text/javascript; charset=utf-8"),
+    ("/public.js", "public.js", "text/javascript; charset=utf-8"),
+    ("/scene3d.js", "scene3d.js", "text/javascript; charset=utf-8"),
+    ("/vendor/three.min.js", "vendor/three.min.js", "text/javascript; charset=utf-8"),
+    ("/flow.js", "flow.js", "text/javascript; charset=utf-8"),
+    ("/engine.js", "engine.js", "text/javascript; charset=utf-8"),
+    ("/stats.js", "stats.js", "text/javascript; charset=utf-8"),
+    ("/spa.js", "spa.js", "text/javascript; charset=utf-8"),
+    ("/miner.js", "miner.js", "text/javascript; charset=utf-8"),
+    ("/explorer.js", "explorer.js", "text/javascript; charset=utf-8"),
+    ("/llms.txt", "llms.txt", "text/plain; charset=utf-8"),
+    ("/robots.txt", "robots.txt", "text/plain; charset=utf-8"),
+    ("/favicon.ico", "favicon.ico", "image/x-icon"),
+];
+
+/// The static files plus the given view paths, which all answer with the page shell (index.html).
+pub fn assets<S: Clone + Send + Sync + 'static>(ui_dir: &str, pages: &[&str]) -> Router<S> {
+    let dir: Arc<str> = Arc::from(ui_dir);
+    let mut r = Router::new();
+    for (path, name, ctype) in ASSETS.iter().copied().chain(pages.iter().map(|p| (*p, "index.html", "text/html; charset=utf-8"))) {
+        let dir = dir.clone();
+        r = r.route(path, get(move || { let dir = dir.clone(); async move { serve_file(&dir, name, ctype).await } }));
+    }
+    r
 }
 
 #[derive(serde::Deserialize)]
@@ -178,8 +196,8 @@ async fn identity_confirm(State(s): State<St>, Query(q): Query<ConfirmQ>) -> Jso
     Json(json!({"confirmed": ok, "name": if ok { Some(r.name.clone()) } else { None }, "url": if ok && !r.url.is_empty() { Some(r.url.clone()) } else { None }}))
 }
 
-async fn file(st: St, name: &str, ctype: &'static str) -> Response {
-    match tokio::fs::read(std::path::Path::new(&st.pool.cfg.api.ui_dir).join(name)).await {
+async fn serve_file(dir: &str, name: &str, ctype: &'static str) -> Response {
+    match tokio::fs::read(std::path::Path::new(dir).join(name)).await {
         Ok(b) => ([(header::CONTENT_TYPE, ctype)], b).into_response(),
         Err(_) => StatusCode::NOT_FOUND.into_response(),
     }

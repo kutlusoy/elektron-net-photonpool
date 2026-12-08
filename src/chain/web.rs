@@ -1,0 +1,118 @@
+//! Read-only HTTP side of the explorer: the `/explorer/v1/` API and, for the service mode "mempool", the public listener with the web UI.
+
+use super::{Chain, Content, Snapshot};
+use crate::config::Config;
+use crate::public::{client_ip, harden, Limiter};
+use anyhow::Result;
+use axum::extract::{ConnectInfo, Request, State};
+use axum::http::{header, HeaderValue, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use axum::{Json, Router};
+use futures_util::{Stream, StreamExt};
+use serde_json::{json, Value};
+use std::convert::Infallible;
+use std::net::SocketAddr;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio_stream::wrappers::WatchStream;
+
+/// Open event streams at most; further requests get 503 until one closes.
+const MAX_STREAMS: usize = 1000;
+
+pub fn routes(chain: Arc<Chain>) -> Router {
+    Router::new()
+        .route("/explorer/v1/info", get(|State(c): State<Arc<Chain>>| async move { Json(info_view(&c, &c.snapshot().c)) }))
+        .route("/explorer/v1/mempool", get(|State(c): State<Arc<Chain>>| async move { Json(mempool_view(&c.snapshot().c)) }))
+        .route("/explorer/v1/fees", get(|State(c): State<Arc<Chain>>| async move { Json(fees_view(&c.snapshot().c)) }))
+        .route("/explorer/v1/events", get(events))
+        .with_state(chain)
+}
+
+fn info_view(c: &Chain, s: &Content) -> Value {
+    json!({
+        "modules": if c.pool { json!(["pool", "explorer"]) } else { json!(["explorer"]) },
+        "service": c.service, "name": c.name, "network": c.network, "chain": s.chain, "release": crate::version::release(),
+        "connected": s.connected, "syncing": s.syncing,
+        "tip": {"height": s.tip.height, "hash": s.tip.hash, "time": s.tip.time},
+        "pruneDepth": super::PRUNE_DEPTH, "retentionFromHeight": Chain::retention_from(s),
+    })
+}
+
+fn mempool_view(s: &Content) -> Value {
+    let m = &s.mempool;
+    json!({
+        "count": m.count, "vsize": m.vsize, "totalFees": m.total_fees, "minFee": m.min_fee, "histogramAt": m.histogram_at,
+        "histogram": m.histogram.iter().map(|b| json!({"fee": b.fee, "vsize": b.vsize, "count": b.count})).collect::<Vec<_>>(),
+    })
+}
+
+fn fees_view(s: &Content) -> Value {
+    let f = &s.fees;
+    json!({"fastestFee": f.fastest, "halfHourFee": f.half_hour, "hourFee": f.hour, "economyFee": f.economy, "minimumFee": f.minimum, "estimated": f.estimated})
+}
+
+fn snapshot_event(c: &Chain, s: &Snapshot) -> Value {
+    json!({"seq": s.seq, "info": info_view(c, &s.c), "mempool": mempool_view(&s.c), "fees": fees_view(&s.c)})
+}
+
+/// Counts an open event stream and gives the slot back when the stream is dropped.
+struct StreamSlot(Arc<Chain>);
+impl Drop for StreamSlot {
+    fn drop(&mut self) {
+        self.0.streams.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+async fn events(State(c): State<Arc<Chain>>) -> Response {
+    if c.streams.fetch_add(1, Ordering::Relaxed) >= MAX_STREAMS {
+        c.streams.fetch_sub(1, Ordering::Relaxed);
+        return (StatusCode::SERVICE_UNAVAILABLE, "too many open streams").into_response();
+    }
+    let slot = StreamSlot(c.clone());
+    let stream = WatchStream::new(c.subscribe()).map(move |s| {
+        Ok::<_, Infallible>(Event::default().event("snapshot").json_data(snapshot_event(&slot.0, &s)).unwrap_or_else(|_| Event::default().comment("encode error")))
+    });
+    let stream: std::pin::Pin<Box<dyn Stream<Item = Result<Event, Infallible>> + Send>> = Box::pin(stream);
+    Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15))).into_response()
+}
+
+#[derive(Clone)]
+struct Gate {
+    limiter: Arc<Limiter>,
+    trust_proxy: bool,
+}
+
+async fn guard(State(g): State<Gate>, ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request, next: Next) -> Response {
+    let ip = client_ip(peer.ip(), req.headers(), g.trust_proxy);
+    let limited = req.uri().path().starts_with("/explorer/v1/");
+    let mut resp = if !limited || g.limiter.allow(ip) {
+        next.run(req).await
+    } else {
+        let mut r = (StatusCode::TOO_MANY_REQUESTS, "rate limit exceeded").into_response();
+        r.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("10"));
+        r
+    };
+    harden(&mut resp);
+    resp
+}
+
+/// Service mode "mempool": the explorer alone on the public listener, no pool, no wallet, no operator listener.
+pub async fn serve_standalone(cfg: Config, chain: Arc<Chain>) -> Result<()> {
+    let listener = tokio::net::TcpListener::bind(&cfg.public.listen).await?;
+    tracing::info!("photond {} (mempool mode) listening on {}", crate::version::release(), cfg.public.listen);
+    tokio::spawn(chain.clone().run());
+    let music = crate::music::dir(&cfg.api.music_dir, &cfg.api.ui_dir);
+    let playlist = music.clone();
+    let gate = Gate { limiter: Arc::new(Limiter::new(cfg.public.rate_per_min)), trust_proxy: cfg.public.trust_proxy };
+    let app = routes(chain)
+        .merge(crate::public::assets(&cfg.api.ui_dir, &["/"]))
+        .route("/music/playlist.json", get(move || crate::music::playlist_response(playlist.clone())))
+        .nest_service("/music", crate::music::files(music))
+        .layer(middleware::from_fn_with_state(gate, guard));
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(async { let _ = tokio::signal::ctrl_c().await; }).await?;
+    Ok(())
+}
