@@ -69,7 +69,7 @@
   .xt, .xt tbody { display: block; }
   .xt tr { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; padding: 6px 4px; border-bottom: 1px solid var(--line); }
   .xt td { display: flex; justify-content: space-between; gap: 8px; border: 0; padding: 1px 0; text-align: right; }
-  .xt td::before { content: attr(data-label); color: var(--dim); text-transform: uppercase; font-size: 10px; letter-spacing: .08em; align-self: center; }
+  .xt td::before { content: attr(data-label); color: var(--dim); text-transform: uppercase; font-size: 10px; letter-spacing: .08em; align-self: center; flex: 0 0 auto; white-space: nowrap; overflow-wrap: normal; }
   .xt td:nth-child(3), .xt td:nth-child(9) { display: flex; }
   .xt td:first-child { grid-column: 1 / -1; font-weight: 700; }
 }

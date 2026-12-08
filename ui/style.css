@@ -473,8 +473,6 @@ body[data-theme="candy"] .prompt { background: rgba(16, 6, 32, .5); }
   .titlebar .lnk { flex: 0 0 auto; padding: 4px 2px; }
   .music { flex: 1 1 100%; justify-content: space-between; padding: 2px 6px; }
   .music .mvol { flex: 1 1 60px; width: auto; max-width: 140px; }
-  .statusline { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
-  .statusline::-webkit-scrollbar { display: none; }
   .statusline span { padding: 3px 9px; flex: 0 0 auto; }
   .pane pre, .pane table, .pane .scroll { max-width: 100%; overflow-x: auto; }
   .pane h2 { flex-wrap: wrap; }

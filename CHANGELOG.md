@@ -161,5 +161,9 @@ Mempool explorer, mempool.space compatible API
 Mempool explorer, more languages
 - The explorer is translated to Turkish, Spanish and French (`ui/lang/tr.js`, `es.js`, `fr.js`, 369 texts each, same keys as the German file). The browser language picks one on the first visit, the select next to the clock changes it; a missing text falls back to English.
 
+Mempool explorer, narrow screens
+- The status line wraps onto several rows on a phone instead of scrolling sideways with a hidden scrollbar, so no item is cut off.
+- Labels of the card layout of tables (for example REWARD, DATE in the halving schedule) no longer break in the middle of a word.
+
 Known limits
 - No real ASIC hardware test yet (first one: Bitaxe, see `doc-elektron/guideline-release-and-bitaxe-test.md`), Stratum V2 not implemented, no mainnet-scale benchmark, Docker images not yet built in CI.
