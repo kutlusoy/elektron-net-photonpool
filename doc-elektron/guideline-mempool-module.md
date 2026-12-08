@@ -1,6 +1,6 @@
 # Elektron Net: `elektron-net-photonpool` Mempool Module and Service Modes Guideline
 
-- **Version:** 0.2 (draft, phase 1 implemented)
+- **Version:** 0.3 (draft, phase 1 implemented, full explorer scope decided)
 - **Date:** December 8, 2026
 - **Audience:** Pool developers and operators, explorer developers
 - **Reference implementation:** [`elektron-net`](https://github.com/kutlusoy/elektron-net) - `src/rpc/mempool.cpp`, `src/rpc/blockchain.cpp`, `src/rpc/mining.cpp` (`getblocktemplate`), `src/kernel/chainparams.cpp` (`MandatoryPruneDepth`) - treat as ground truth for anything the doc references
@@ -25,10 +25,17 @@ Decisions taken for this design:
 2. One Rust binary (`photond`), one node connection, one RPC client. No Node.js, MariaDB or Redis.
 3. Native API first. A small mempool.space compatible subset is optional, so existing links (`<explorer_url>/block/<hash>`, `<explorer_url>/tx/<txid>`, `/api/v1/fees/recommended`) keep working.
 4. No consensus change and no node change (see `guideline-photon-architecture.md` section 1).
-5. The explorer module is read-only and MUST NOT be able to affect the money path of the pool (section 6).
+5. The explorer module MUST NOT be able to affect the money path of the pool (section 6). It is read-only, except the optional broadcast page (decision 11).
 6. No Electrum protocol and no `electrs`. Wallets run their own node (`elektron-net-mobile` bundles a full validating node), so no server-side script index is needed for them. The explorer serves humans and fee data, not wallet synchronisation.
 
-Non-goals: a port of the full mempool.space backend (statistics database, Lightning, Liquid, accelerations), any dependency on Electrum or `electrs` (section 8), any write action from the web UI.
+7. Scope: all views and features of a modern mempool explorer (the mempool.space feature set, section 5.3), cut to Elektron Net (section 5.4). Features that do not exist on this chain (Lightning, Liquid, accelerations, Bitcoin-only mining pool data) are not built.
+8. Design: the Photon look (dark, terminal typography, the existing themes) in a **flat** layout: one column of plain sections, no panes inside panes, no maximize or depth effects. Mobile and desktop browsers are equal targets (section 5.1). This is a new design for the explorer views only; the pool views keep their pane layout.
+9. History is stored: block summaries (key figures per block, no raw block archive) are kept in SQLite beyond the pruning window, backfilled from the retained window at the first start (section 3.4).
+10. Address and transaction lookup use an own index inside `photond`, limited to the retained window (section 8). No `electrs`, no `-txindex` (the node forbids it).
+11. Broadcast of transactions (`sendrawtransaction`) is available behind `explorer.broadcast = true`, default off, with its own rate limit.
+12. Fiat prices are optional (`explorer.price_sources`, default empty): without a source there are no external requests and no price display.
+
+Non-goals: a port of the mempool.space backend code, Lightning and Liquid views, accelerations, any dependency on Electrum or `electrs`.
 
 ## 2. Verified facts and constraints
 
@@ -86,6 +93,23 @@ The `getrawtransaction` path for confirmed transactions depends on what the node
 
 In `both` mode the pool and the explorer run in one process with separate node connections (phase 1). The mempool snapshot used by the pool for candidates (`TxSet`) is the same data as the explorer's projected block 1 plus attestation data that only the pool has; sharing it is a phase 2 topic. The explorer MAY show pool-specific overlays in `both` mode: blocks found by this pool, the pool's current candidate against projected block 1 (fees, nTx), time from tip to first job (`p50`, `p95` from the engine view).
 
+### 3.4 Persistent store (from phase 2a)
+
+One SQLite file (`explorer.db`, `[explorer] db_path`, default next to the ledger) written only by the explorer task, read by the API with its own connections (WAL mode). Content:
+
+| Table | Content | Retention |
+|---|---|---|
+| `blocks` | per block: height, hash, time, size, weight, tx count, total fees, median fee rate, fee percentiles, subsidy, coinbase text, attestation hash, miner (registry name when known), difficulty, orphan flag | forever (key figures only, about 300 bytes a block, 525,600 blocks a year about 150 MB) |
+| `mempool_stats` | one sample per minute: tx count, vsize, total fees, incoming rate, fee histogram | 60 days at full rate, then hourly |
+| `txs` | txid to (height, position) of the block it is in, for lookup | retained window only |
+| `addr_txs` and `addr_utxos` | script hash to transactions and unspent outputs (section 8) | retained window only |
+| `replaced` | RBF replacements seen in the mempool (replaced txid, replacing txid, time, fee delta) | 30 days |
+| `pools` | block to pool attribution from the registry and from reported blocks | forever |
+
+Backfill: at the first start the explorer reads the retained window block by block (`getblock` verbosity 3, which includes prevouts for unpruned blocks), at a limited rate so the node and the pool are not disturbed, newest block first. The UI shows the progress ("indexing: 63 percent, history from block X"). Blocks older than the window can never be backfilled; their rows exist only from the day the explorer ran. A reorg rolls back the rows of the replaced blocks and re-indexes the new ones.
+
+Mempool-side state (not persisted): the set of mempool transactions with fee, vsize, ancestors and first-seen time, kept in memory to build projected blocks, RBF replacements and CPFP packages. It is rebuilt from the node at startup.
+
 ## 4. API
 
 ### 4.1 Native API (v1, read-only)
@@ -105,49 +129,107 @@ Namespace `/explorer/v1/`, JSON, mounted on the public listener and on the opera
 
 SSE is used instead of WebSocket, because the pool UI already uses it (`/public/v1/events`) and it needs no extra dependency.
 
+Planned endpoints (phases 2 to 4), all `GET` unless noted, paged lists use `?after=` cursors:
+
+| Endpoint | Content |
+|---|---|
+| `/explorer/v1/mempool/blocks` | projected blocks |
+| `/explorer/v1/mempool/recent` | latest transactions entering the mempool |
+| `/explorer/v1/blocks`, `/block/:hash`, `/block-height/:h`, `/block/:hash/txs`, `/block/:hash/audit`, `/block/:hash/attestation` | recent blocks, one block, its transactions, expected versus actual content, its UTXO attestation |
+| `/explorer/v1/tx/:txid`, `/tx/:txid/status`, `/tx/:txid/cpfp`, `/tx/:txid/rbf`, `/tx/:txid/raw` | transaction with prevouts, confirmation state, CPFP package, replacement history, hex |
+| `/explorer/v1/address/:addr`, `/address/:addr/txs`, `/address/:addr/utxos` | balance and history within the retained window |
+| `/explorer/v1/search?q=` | resolves a txid, block hash, height or address to a page |
+| `/explorer/v1/difficulty` | current epoch progress, estimated change and date, previous adjustments |
+| `/explorer/v1/chain` | supply (`gettxoutsetinfo`), subsidy, halving countdown, checkpoint snapshots, chain tips including stale blocks |
+| `/explorer/v1/mining/pools`, `/mining/pool/:id`, `/mining/hashrate` | pool ranking and pages, hashrate and difficulty series |
+| `/explorer/v1/graphs/:name?range=` | series for every graph (section 5.3) |
+| `/explorer/v1/rbf`, `/rbf/recent` | replaced transaction trees |
+| `POST /explorer/v1/tx` | broadcast, only with `explorer.broadcast = true` |
+| `/explorer/v1/status` | indexing progress, node link, versions, store size |
+
 ### 4.2 Compatibility subset (optional)
 
 With `[explorer] compat_api = true`, the **public listener only** also serves a subset under mempool.space paths: `/api/v1/fees/precise`, `/api/v1/fees/recommended` (both are called by `elektron-net-mobile`, `ExplorerClient.kt`), `/api/mempool`, `/api/v1/fees/mempool-blocks`, `/api/blocks`, `/api/block/:hash`, `/api/tx/:txid`. Purpose: existing links and the payout fee estimate keep working with `explorer_url` pointing at the pool itself. The operator listener never serves the compatibility paths, so `/api/v1/blocks` of the admin API is not shadowed.
 
 ### 4.3 Static routes
 
-`/` (MEMPOOL when the module runs), `/pool`, `/engine`, `/miner`, `/ops`, `/block/:hash`, `/tx/:txid`, `/blocks`, plus the new scripts (`explorer.js`, `blocks3d.js`). All are added to the explicit list in `src/public.rs`.
+The page paths of section 5.2 and the scripts of the explorer views are added to the explicit list in `src/public.rs` (and the operator listener's shell routes in `src/api.rs`) as the pages are built. Anything not on the list stays 404.
 
 ## 5. Web UI
 
-The shell stays one document with a persistent title bar (music keeps playing across views). The title bar adapts to the service mode, decided by `GET /explorer/v1/info` (or `/public/v1/pool` when the explorer is off):
+### 5.1 Design
 
-| Mode | Title bar | `/` shows |
-|---|---|---|
-| `pool` | POOL ENGINE MINER (OPS) | POOL (unchanged) |
-| `mempool` | MEMPOOL BLOCKS (search box) | MEMPOOL |
-| `both` | **MEMPOOL** POOL ENGINE MINER BLOCKS (OPS) | **MEMPOOL** |
+- **Look:** the Photon look of the existing pages: dark background, monospace for data, the theme system (`THEMES` in `common.js`, remembered in `localStorage`), accent colors from CSS variables. The music player stays in the title bar.
+- **Flat:** every page is a single column of plain sections separated by headings and thin lines. No panes inside panes, no maximize, no 3D depth. A section never contains another framed box. Tables are rows, not nested cards.
+- **Responsive:** one layout from 320 px to ultrawide. Below 720 px sections stack, tables turn into list rows (label above value), the title bar becomes a menu button, the block strips scroll horizontally with touch. From 1100 px the dashboard uses two columns. Tap targets are at least 44 px. Text sizes use `rem`, no fixed pixel widths for content. Tested at 360, 768, 1280 and 1920 px (section 10).
+- **Fast and light:** plain JS files, no build step, no framework, no external requests. Charts and block graphics are SVG or canvas drawn by `charts.js` and `blocks.js`. A page works with scripts of at most a few hundred KB in total.
+- **Accessible:** keyboard reachable menu and search, visible focus, `prefers-reduced-motion` stops animations, colors keep AA contrast in every theme, every graphic has a text equivalent (table or list).
+- **Real URLs:** every page has its own path and works as a deep link and with the browser back button (History API in `spa.js`). The server answers all view paths with the shell (explicit list in `src/public.rs`).
+- **Units and format:** ELEK with the choice ELEK, mELEK, bit, lepton (as in `elektron-net-mobile`), thousands separator and UTC or local time switchable, addresses `be1...`.
 
-In `both` mode the former pool landing page moves to `/pool`. `/engine`, `/miner` and `/ops` keep their paths, so existing bookmarks and the miner links keep working.
+### 5.2 Navigation and routes
 
-### 5.1 MEMPOOL view (landing page)
+Title bar: logo and name, MEMPOOL, BLOCKS, MINING, GRAPHS, TOOLS (menu), POOL (only `both`), search field, theme, unit. On a phone the search field is the first row under the bar and the rest is one menu button.
 
-Panes in the existing terminal style (same panes, theme and cascade as the other views):
+| Path | Page |
+|---|---|
+| `/` | Dashboard |
+| `/blocks`, `/block/:id` | block list, block page (id is hash or height) |
+| `/tx/:txid` | transaction |
+| `/address/:addr` | address |
+| `/mining`, `/mining/pool/:id`, `/mining/pools` | mining dashboard, pool page, pool ranking |
+| `/graphs`, `/graphs/:name` | graph overview and one graph |
+| `/mempool/block/:index` | one projected block |
+| `/rbf` | replacements |
+| `/difficulty` | difficulty and halving |
+| `/tools/broadcast`, `/tools/calculator`, `/tools/clock` | broadcast (if enabled), fee and unit calculator, block clock |
+| `/docs/api`, `/about`, `/status` | API documentation, about, status |
+| `/pool`, `/engine`, `/miner`, `/ops` | the mining pool views (only with the pool module) |
 
-1. **Projected blocks** next to the **recent blocks** strip, coloured by median fee rate (the central visual of the page). In `both` mode, blocks found by this pool are marked.
-2. **Fees**: recommended fee rates as a small table.
-3. **Mempool**: count, vsize, total fees, fee histogram chart (reuses `charts.js`).
-4. **Chain**: tip height, hash, age since the last block, retention window start.
-5. **Search** (title bar): txid, block hash, block height. Address search is not offered unless section 8 option 2 is built.
+### 5.3 Pages and features (mempool.space feature set)
 
-### 5.2 Further views
+Each item is built natively against the node and the store. Phase in brackets, see section 9.
 
-- **BLOCKS**: paged list of recent blocks within the window.
-- **Block page** (`/block/:hash`): header data, miner, fees, paged txids.
-- **Transaction page** (`/tx/:txid`): status, inputs and outputs when available, fee rate, position in the projected blocks when in the mempool, clear "pruned" notice outside the window.
-- **POOL, ENGINE, MINER, OPS**: as in `guideline-public-page.md` and `guideline-admin-api-and-ui.md`, with links to the own block and transaction pages in place of the external `explorer_url` when the module runs.
+**Dashboard `/`** (2a)
+1. Blocks strip: projected blocks on the left (fee range, median fee, vsize fill, tx count, time until the likely confirmation), a divider with the chain tip, and confirmed blocks to the right (height, median fee, size, tx count, pool, age). Horizontally scrollable, newest block animates in. Tapping a block opens it.
+2. Fee box: next block, 30 minutes, 1 hour, economy, minimum, in lepton per vbyte.
+3. Difficulty and halving box: epoch progress bar (blocks of 2016), estimated change and date, blocks and time to the next halving, current subsidy.
+4. Mempool box: pending count, size, total fees, incoming rate, with a sparkline.
+5. Mempool graph: size by fee band over the last hour to 3 days, incoming transactions rate.
+6. Recent transactions: live list of transactions entering the mempool (txid, value, size, fee rate).
+7. Recent blocks table: latest blocks with pool, fees, size, tx count.
+8. In `both` mode a pool strip: blocks found by this pool, hashrate, link to the pool page.
 
-### 5.3 Rules
+**Block page** (2a, 2c)
+Header data (height, hash, time, size, weight, tx count, difficulty, nonce, version, merkle root, previous and next block), reward split into subsidy and fees, miner and pool, fee distribution, a block overview graphic of all transactions by fee rate and size, paged transaction list with fees, size and in and out amounts, and for Elektron the **attestation panel** (coinbase decode with the two OP_RETURN outputs, UTXO attestation hash, optional third pool message, validity as the node checked it, checkpoint snapshot marker when the block is a checkpoint). Audit (2c): which transactions the projected block expected versus what was mined, health score, missing and added transactions.
 
-- No build step and no runtime dependencies, as today. Plain JS files, the existing `Views[name]` contract (`mount`, `unmount`) and `SPA.routeOf`.
-- Animations stop with `prefers-reduced-motion`. The layout follows the viewport (stacked on phones).
-- Live data through one SSE connection per page, closed on `unmount`.
-- The UI never sends state-changing requests.
+**Transaction page** (2a, 2c)
+Status (mempool with position in the projected blocks and estimated time, confirmed with confirmations, replaced, pruned), fee, fee rate with a rating against the current estimates, size, weight, inputs and outputs with addresses, amounts, script types and the flow diagram, prevout data inside the window, RBF flag and replacement history, CPFP ancestors and descendants with the package fee rate, locktime, hex, features (SegWit, Taproot, RBF, OP_RETURN text decoded). For old transactions outside the window: a clear notice with the block they were in, if known from the store.
+
+**Address page** (2c): balance, received and spent within the window, unspent outputs, paged history with running balance, mempool transactions first, QR code of the address, a notice about the window.
+
+**Search** (2a): txid, block hash, height, address, pool name. Resolves through `/explorer/v1/search`, jumps directly when unique, shows suggestions otherwise.
+
+**Mining** (2b): pool ranking by blocks and hashrate over 24 h, 3 d, 1 w, 1 m and all, pool page (blocks found, share, hashrate, links), hashrate and difficulty chart, block rewards, unknown-pool bucket, the Elektron registry as the source of pool identity (`guideline-pool-registry-reporting.md`).
+
+**Graphs** (2b): mempool size, incoming transactions, fees per block, block fee rates, block fees versus subsidy, block rewards, block sizes and weights, block health, hashrate, difficulty adjustments, supply, transactions per day, UTXO set size at the checkpoints. Ranges 1 h to all stored history.
+
+**More** (2c, 2d): replaced transactions (`/rbf`), stale blocks and chain tips, difficulty page with the adjustment history, halving and supply page, block clock, fee and unit calculator, broadcast (optional), API documentation (generated from the real routes), status page (node link, version, indexing progress, store size, uptime), about page, optional fiat price (section 1, decision 12).
+
+### 5.4 Elektron Net specifics
+
+- **Time scale:** blocks every 60 s, so the projected blocks strip shows time in minutes, the confirmation estimates are minutes, and the default graph ranges are chosen for a 1,440 blocks per day chain.
+- **Pruning:** every page that needs old data shows the retained window and the store's own history start. Outside both, the page says "pruned" with the reason instead of an error.
+- **Attestation:** each block carries the UTXO set commitment (MuHash from height 137,000). The explorer shows it, and checkpoint snapshots (every 197,280 blocks) are marked.
+- **Chain facts:** halving every 2,102,400 blocks, difficulty epoch 2016 blocks (1.4 days), address prefix `be`, units ELEK and lepton, coin type 1370 for wallet links.
+- **Ecosystem links:** `elektron-net-mobile` (explorer links and fee fallback, section 4.2), the pool registry, the Photon pool in `both` mode, the faucet where it exists.
+
+### 5.5 Rules
+
+- No build step and no runtime dependencies, as today. The explorer views are plain JS files (`explorer.js` shell and per-page modules) in the existing `Views[name]` contract.
+- Live data through one SSE connection per page, closed on `unmount`. Lists and graphs load their data lazily when scrolled into view.
+- The UI sends no state-changing requests except the optional broadcast form.
+- Large lists are paged by cursor, never loaded whole.
 
 ## 6. Isolation requirements
 
@@ -181,7 +263,7 @@ histogram_secs = 10
 rpc_max_concurrent = 2
 ```
 
-Planned for later phases: `recent_blocks`, `projected_blocks`, `compat_api` and the address page options (section 8). They are added when the feature exists.
+Planned for later phases, added when the feature exists: `db_path` (default `explorer.db`), `projected_blocks` (default 8), `recent_blocks` (default 30), `index_addresses` (default true, section 8), `backfill_blocks_per_min` (default 600), `broadcast` (default false) and `broadcast_rate_per_min`, `price_sources` (default empty), `compat_api` (default false).
 
 Validation at startup: `mode = "mempool"` reads only `[node]`, `[pool] network`, `[public]`, `[api] ui_dir` and `[explorer]`; it needs no payout addresses and no wallet, ignores `[api] listen` (no operator listener) and starts the public listener whatever `[public] enabled` says. `mode = "mempool"` with `explorer.enabled = false` is refused. `mode = "pool"` ignores `[explorer]` unless `enabled = true`. `mode = "both"` requires everything `pool` requires. `api.explorer_url` stays supported for external explorers.
 
@@ -207,23 +289,28 @@ SERVICE=pool
 
 The compose file keeps the same three services in every mode, so a later switch of `SERVICE` and a re-run of `./install.sh` is an update, not a reinstall. Switching from `mempool` to `pool` or `both` runs the wallet provisioning at that point. Switching to `mempool` MUST NOT delete the wallet or the ledger and MUST warn that payouts stop.
 
-## 8. Address pages (decision in phase 3)
+## 8. Address and transaction index
 
-Address pages need a script-to-history index, which the pruned node does not provide. Electrum and `electrs` are not used (decision 6 in section 1). Options:
+Decided: an own index inside `photond`, no `electrs`, no `-txindex` (the node does not allow it). While indexing each block of the retained window the explorer stores, in SQLite (section 3.4): txid to (height, position); for every output script hash the funding transaction and the output index; for every input the spent output (taken from the prevout data of `getblock` verbosity 3). From these the address page computes balance, received, spent, unspent outputs and the paged history, and the transaction page shows prevouts.
 
-1. **No address pages.** No extra storage, no extra component. Default for phases 1 and 2. Wallet users see their history in their own node (`elektron-net-mobile`).
-2. **Small own index inside `photond`**, limited to the pruning window and fed from the blocks the explorer already reads (SQLite, bounded by `explorer.address_index_days`). Only if operators ask for address pages. Shows the funding and spending transactions of an address within the window and the current balance from `scantxoutset` on demand (rate limited).
-3. **UTXO-only balance lookup** through `scantxoutset` for a single address, no history. Cheap, but slow on a large UTXO set, so rate limited and cached.
+Limits and consequences:
 
-Recommendation: start with option 1, add option 3 for a balance box if needed, option 2 only on demand.
+1. History older than the retained window does not exist on the node and cannot be indexed. The address page states the window and, if the explorer started later than the window begins, the earliest height it knows.
+2. The index grows with the number of transactions in the window and is pruned along the window (rows older than `retentionFromHeight` are deleted block by block). The status page shows its size.
+3. Balance correctness: for the current balance the explorer cross-checks with `scantxoutset` on demand (rate limited, cached) because the index only knows the window, while the UTXO set is complete. A mismatch is shown as a notice, not hidden.
+4. Reorgs roll the index back with the block rows (section 3.4).
+5. Privacy: the explorer stores only public chain data. No request logs with addresses are kept.
 
 ## 9. Phases
 
 | Phase | Content | Exit criterion |
 |---|---|---|
-| 1 (done) | Installer service modes (`SERVICE`, default `both`), `[service]` and `[explorer]` config, chain module with poller, snapshot, fee histogram and fees, `/explorer/v1/` (`info`, `mempool`, `fees`, `events`), landing page MEMPOOL (chain, mempool, fees, histogram), navigation by service mode. | `mempool` mode runs without wallet and Stratum (checked against a mock node and in the browser). `pool` mode unchanged (unit tests green, pool-only UI path unchanged). |
-| 2 | Projector and projected blocks view, recent blocks, block and transaction pages, search, pruned notices, pool overlays in `both` mode, explorer URL pointing at the own origin. | `both` mode shows the same data in MEMPOOL and POOL. Pool `tip>job` p95 unchanged within measurement noise (section 10). |
-| 3 | Compatibility subset (including the endpoints the mobile wallet uses), decision on address pages (section 8), optional workspace split and separate process. | `explorer_url` pointing at the own origin works for all links and the fee estimate, also in `elektron-net-mobile`. |
+| 1 (done) | Installer service modes (`SERVICE`, default `both`), `[service]` and `[explorer]` config, chain module (poller, snapshot, fee histogram, fees), `/explorer/v1/` (`info`, `mempool`, `fees`, `events`), first MEMPOOL view, navigation by service mode. | `mempool` mode runs without wallet and Stratum. `pool` mode unchanged. |
+| 2a | New flat design system (CSS, menu, search, theme, units, responsive rules), in-memory mempool model, projector and projected blocks, blocks strip, dashboard (section 5.3), block page, transaction page, search, `/blocks`, SQLite store with block rows and backfill of the retained window, `/explorer/v1/` endpoints for them. | Dashboard, block and transaction pages work on 360 px and 1920 px; projected block 1 equals the node's `getblocktemplate` transaction set on regtest; pool `tip>job` p95 unchanged (section 10). |
+| 2b | Mining and pool pages from the registry, difficulty and halving page, graphs (section 5.3) from `blocks` and `mempool_stats`, chain tips and stale blocks. | Every graph has a data table twin and loads from the store; history survives a restart. |
+| 2c | Address and transaction index (section 8), address page, CPFP and RBF (mempool tracking, `/rbf`, replacement history), block audit and health, attestation panel details. | Address balances match `scantxoutset` on regtest; replaced transactions are listed with their successors. |
+| 2d | Broadcast page (optional), calculator, block clock, status page, API documentation page, optional fiat price, language files, polish (accessibility, performance budget). | Lighthouse accessibility and performance targets of section 10 met. |
+| 3 | Compatibility subset (including the endpoints `elektron-net-mobile` uses), explorer URL pointing at the own origin, optional workspace split and separate process. | `explorer_url` pointing at the own origin works for all links and the fee estimate, also in `elektron-net-mobile`. |
 
 ## 10. Tests and acceptance
 
@@ -232,6 +319,9 @@ Recommendation: start with option 1, add option 3 for a balance box if needed, o
 - Load: run `src/bin/loadtest.rs` with 1,000 simulated miners while 500 explorer clients poll and stream. Pool `tip>job` p50 and p95 MUST stay within 5 percent of the run without the explorer. The explorer clients MUST be rate limited, not the pool.
 - Pruning: lookups of a block older than the window return the typed "pruned" answer and the UI shows the notice.
 - Installer: dry run of each `SERVICE` value, switch `pool` to `both` and back, check that the wallet and ledger remain.
+- UI: browser tests (Playwright) at 360, 768, 1280 and 1920 px for every page and every theme: no horizontal page scroll (except the block strips), no overlapping text, tap targets of 44 px, keyboard navigation reaches search and menu, no console errors, no external requests. Lighthouse targets: accessibility 95 or more, performance 90 or more on the dashboard.
+- Store: reorg test (replace the tip block, rows and index follow), restart test (history and indexing state survive), backfill test on a regtest chain with more blocks than the test prune depth.
+- Mempool model: RBF and CPFP fixtures, ancestor limits, eviction, node restart.
 
 ## 11. Checklist
 
@@ -240,16 +330,22 @@ Recommendation: start with option 1, add option 3 for a balance box if needed, o
 - [x] `src/chain/` poller, snapshot, fee histogram, fees (phase 1)
 - [x] `/explorer/v1/` API (`info`, `mempool`, `fees`, `events`) and SSE, rate limited
 - [x] Routes and scripts added to the list in `src/public.rs`
-- [x] MEMPOOL view, navigation and title bar adapt to the service mode, `/pool` route
-- [ ] Projector, recent blocks, block and transaction pages, search (phase 2)
+- [x] First MEMPOOL view, navigation and title bar adapt to the service mode, `/pool` route
+- [ ] Flat design system, responsive on mobile and desktop (2a)
+- [ ] In-memory mempool model, projector, blocks strip, dashboard (2a)
+- [ ] SQLite store, backfill, block and transaction pages, search (2a)
+- [ ] Mining, pools, difficulty, halving, graphs (2b)
+- [ ] Address and transaction index, CPFP, RBF, audit (2c)
+- [ ] Broadcast, calculator, clock, status, API docs, fiat option (2d)
 - [ ] Isolation requirements of section 6 verified by the load test
-- [ ] Compatibility subset on the public listener only, checked against the explorer calls of `elektron-net-mobile`
-- [ ] Docs: `guideline-admin-api-and-ui.md`, `guideline-public-page.md`, `guideline-docker-stack.md`, `README.md`, `CHANGELOG.md` (updated for phase 1)
+- [ ] Compatibility subset on the public listener only, checked against the explorer calls of `elektron-net-mobile` (3)
+- [ ] Docs kept in step (`guideline-admin-api-and-ui.md`, `guideline-public-page.md`, `guideline-docker-stack.md`, `README.md`, `CHANGELOG.md`)
 
 ## 12. Open Questions
 
-1. License of `photond`: is it kept compatible with the AGPL-3.0 of `elektron-net-mempool` in case logic or assets are taken over, or does the explorer stay a clean-room implementation of the API shape only?
-2. Which confirmed-transaction lookups work on the pruned node without an index (phase 1 measurement)?
+1. License of `photond`: is it kept compatible with the AGPL-3.0 of `elektron-net-mempool` in case logic or assets are taken over, or does the explorer stay a clean-room implementation of the API shape only? (Design and code in this document are written natively, no mempool.space code or Angular assets are used.)
+2. Sizing of the transaction and address index for the expected transaction volume of Elektron Net: measure on mainnet data in phase 2a and set the default of `explorer.index_addresses`.
 3. Should the compatibility subset (4.2) be enough to retire the separate `elektron-net-mempool` deployment (and with it the `electrs` profile) on the public site, or does it stay in parallel for a transition?
 4. One process or workspace with two binaries in the final form (decided by the load test in section 10)?
-5. Should mempool-only deployments expose the operator listener at all?
+5. Should mempool-only deployments expose the operator listener at all? (Decided for phase 1: no.)
+6. Which price services for the optional fiat display (the list used by `elektron-net-mobile` is the candidate).
