@@ -428,6 +428,10 @@ impl Chain {
         json!({"ancestors": a.map(list).unwrap_or_default(), "descendants": d.map(list).unwrap_or_default(), "ownRate": own, "ancestorRate": anc_rate, "descendantRate": desc_rate, "effectiveRate": effective})
     }
 
+    pub async fn difficulty_history(&self) -> Value {
+        json!(self.store_call(|s| s.adjustments(super::blocks::EPOCH_BLOCKS, 60)).await.unwrap_or_default())
+    }
+
     /// The newest replaced transactions.
     pub async fn replaced(&self) -> Value {
         json!(self.store_call(|s| s.replaced_list(100)).await.unwrap_or_default())

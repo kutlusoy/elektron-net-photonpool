@@ -1,7 +1,7 @@
 window.Views = window.Views || {};
 (() => {
 'use strict';
-const { get, kv, meter, paint, stamp } = window.Ex;
+const { get, kv, meter, paint, stamp, dur } = window.Ex;
 const RANGES = ['6h', '1d', '7d', '30d', 'all'];
 const BLOCK_CAP = 4_000_000;
 
@@ -246,6 +246,74 @@ Views.mining = (() => {
       load();
     });
     if (window.ResizeObserver) { ro = new ResizeObserver(() => plot.redraw()); ro.observe($('#m-gc').parentElement); }
+    Modules.ready.then(load);
+    timers.push(setInterval(load, 30000));
+  }
+  function unmount() { if (ro) { ro.disconnect(); ro = null; } timers.splice(0).forEach(clearInterval); }
+  return { mount, unmount };
+})();
+/* ---------- difficulty and halving ---------- */
+Views.difficulty = (() => {
+  const timers = [];
+  let plot = null, ro = null;
+
+  const TEMPLATE = () => `<div class="statusline" id="statusline" role="status" aria-live="off"></div>
+    <main class="ex">
+      ${Ex.searchHtml()}
+      <div class="xhead"><h1 class="xh"><span>${esc(T('DIFFICULTY AND HALVING'))}</span></h1></div>
+      <div class="xg" id="d-boxes"></div>
+      <section class="xb xw gcard" aria-label="${esc(T('DIFFICULTY'))}"><h2><span>${esc(T('DIFFICULTY'))}</span><em id="d-gv">${esc(T('at each adjustment'))}</em></h2><div><div class="gwrap"><canvas id="d-gc" aria-label="${esc(T('DIFFICULTY'))}"></canvas></div><div class="tip" id="d-gt" role="status"></div></div></section>
+      <section class="xb xw" aria-label="${esc(T('Adjustments'))}"><h2><span>${esc(T('ADJUSTMENTS'))}</span><em>${esc(T('first block of each epoch, newest first'))}</em></h2><div id="d-hist"></div></section>
+      <section class="xb xw" aria-label="${esc(T('Halving schedule'))}"><h2><span>${esc(T('HALVING SCHEDULE'))}</span><em>${esc(T('estimated at the target block time'))}</em></h2><div id="d-sched"></div></section>
+    </main>`;
+
+  const sign = (v) => (v > 0 ? '+' : '') + v.toFixed(2) + '%';
+  const eta = (t) => `${dur(t - Date.now() / 1000)} | ${stamp(t)}`;
+
+  function boxes(d) {
+    const e = d.epoch, h = d.halving, i = Modules.info || {};
+    const slow = e.blockTime != null && e.blockTime > e.targetBlockTime;
+    const testnet = i.minDifficultyRule ? `<p class="warn">${esc(T('this network allows minimum difficulty blocks, the forecast is only a rough guide'))}</p>` : '';
+    const era = h.era;
+    $('#d-boxes').innerHTML = `<section class="xb" aria-label="${esc(T('Difficulty adjustment'))}"><h2><span>${esc(T('ADJUSTMENT'))}</span><em>${esc(T('every {n} blocks', { n: num(e.blocksTotal) }))}</em></h2><div>${meter(e.progress, 24)}${testnet}${[
+      kv(T('progress'), `${num(e.blocksIn)} / ${num(e.blocksTotal)} (${pct(e.progress)})`), kv(T('expected change'), `<span class="${e.changePct >= 0 ? 'ok' : 'warn'}">${sign(e.changePct)}</span>`),
+      kv(T('block time this epoch'), e.blockTime == null ? '-' : `<span class="${slow ? 'warn' : 'ok'}">${FMT.sec(e.blockTime)}</span> <span class="dim">(${esc(T('target'))} ${FMT.sec(e.targetBlockTime)})</span>`),
+      kv(T('remaining'), `${num(e.remainingBlocks)} ${T('blocks')}`), kv(T('adjustment'), eta(e.estTime)), kv(T('difficulty'), FMT.diff(d.difficulty), 'hl'), kv(T('epoch started'), `${esc(T('block'))} ${num(e.startHeight)}`),
+    ].join('')}</div></section>
+    <section class="xb" aria-label="${esc(T('Halving'))}"><h2><span>${esc(T('HALVING'))}</span><em>${esc(T('era'))} ${num(era)}</em></h2><div>${meter((h.interval - h.remainingBlocks) / h.interval, 24)}${[
+      kv(T('subsidy now'), coins(h.subsidy) + ' ELEK', 'hl'), kv(T('after halving'), coins(h.nextSubsidy) + ' ELEK'), kv(T('at block'), num(h.nextHeight)),
+      kv(T('remaining'), `${num(h.remainingBlocks)} ${T('blocks')}`), kv(T('date'), eta(h.estTime)),
+    ].join('')}</div></section>
+    <section class="xb" aria-label="${esc(T('Supply'))}"><h2><span>${esc(T('SUPPLY'))}</span><em>${esc(T('from the subsidy schedule'))}</em></h2><div>${meter(h.issued / h.maxSupply, 24)}${[
+      kv(T('issued'), `<span class="hl">${coins(h.issued)} ELEK</span>`), kv(T('share of the maximum'), FMT.pct((h.issued / h.maxSupply) * 100)), kv(T('maximum'), coins(h.maxSupply) + ' ELEK'), kv(T('still to come'), coins(h.maxSupply - h.issued) + ' ELEK'),
+    ].join('')}<p class="dim">${esc(T('Fees, lost coins and unspendable outputs are not counted.'))}</p></div></section>`;
+    $('#statusline').innerHTML = `<span>${esc(T('net'))} <b>${esc(i.network || '')}</b></span><span>${esc(T('difficulty'))} <b>${FMT.diff(d.difficulty)}</b></span><span>${esc(T('adjustment'))} <b>${sign(e.changePct)}</b></span>`;
+    $('#d-sched').innerHTML = `<table class="xt"><thead><tr>${['era', 'at block', 'subsidy', 'date'].map((c) => `<th>${esc(T(c))}</th>`).join('')}</tr></thead><tbody>${h.schedule.map((x) => `<tr><td data-label="${esc(T('era'))}">${num(x.era)}</td><td data-label="${esc(T('at block'))}">${num(x.height)}</td><td data-label="${esc(T('subsidy'))}">${coins(x.subsidy)} ELEK</td><td data-label="${esc(T('date'))}">${esc(stamp(x.estTime))}</td></tr>`).join('')}</tbody></table>`;
+  }
+
+  function history(list) {
+    plot.set(list.slice().reverse().map((a) => ({ t: a.time, v: a.difficulty })));
+    $('#d-hist').innerHTML = list.length
+      ? `<table class="xt"><thead><tr>${['at block', 'time', 'difficulty', 'change', 'epoch took'].map((c) => `<th>${esc(T(c))}</th>`).join('')}</tr></thead><tbody>${list.map((a) => `<tr><td data-label="${esc(T('at block'))}"><a href="/block/${esc(a.height)}">${num(a.height)}</a></td><td data-label="${esc(T('time'))}">${esc(stamp(a.time))}</td><td data-label="${esc(T('difficulty'))}">${FMT.diff(a.difficulty)}</td><td data-label="${esc(T('change'))}">${a.changePct == null ? '-' : `<span class="${a.changePct >= 0 ? 'ok' : 'warn'}">${sign(a.changePct)}</span>`}</td><td data-label="${esc(T('epoch took'))}">${a.epochSecs == null ? '-' : esc(dur(a.epochSecs))}</td></tr>`).join('')}</tbody></table>`
+      : `<p class="dim">${esc(T('no completed epoch in the history yet'))}</p>`;
+  }
+
+  async function load() {
+    try {
+      const [d, h] = await Promise.all([get('/difficulty'), get('/difficulty/history')]);
+      boxes(d);
+      paint($('#d-boxes'));
+      history(h);
+    } catch (e) { $('#d-boxes').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  }
+
+  function mount(root) {
+    chrome();
+    document.title = pageTitle(T('Difficulty and halving'));
+    root.innerHTML = TEMPLATE();
+    Ex.bindSearch(root);
+    plot = Plot.mount($('#d-gc'), $('#d-gt'), { fmt: FMT.diff });
+    if (window.ResizeObserver) { ro = new ResizeObserver(() => plot.redraw()); ro.observe(root); }
     Modules.ready.then(load);
     timers.push(setInterval(load, 30000));
   }

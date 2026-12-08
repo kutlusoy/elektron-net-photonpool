@@ -45,6 +45,24 @@ pub fn subsidy(height: u32) -> i64 {
     if halvings >= 64 { 0 } else { INITIAL_SUBSIDY >> halvings }
 }
 
+/// Leptons issued by the subsidy up to and including `height` (without fees, burned or unspendable outputs).
+pub fn issued(height: u32) -> i64 {
+    let blocks = height as i64 + 1;
+    let (mut left, mut total, mut era) = (blocks, 0i64, 0u32);
+    while left > 0 && era < 64 {
+        let n = left.min(HALVING_INTERVAL as i64);
+        total += n * (INITIAL_SUBSIDY >> era);
+        left -= n;
+        era += 1;
+    }
+    total
+}
+
+/// Everything the schedule will ever issue.
+pub fn max_supply() -> i64 {
+    (0..64).map(|e| HALVING_INTERVAL as i64 * (INITIAL_SUBSIDY >> e)).sum()
+}
+
 /// Epoch progress for a tip, given the time of the first block of the epoch.
 pub fn epoch_for(tip: &Tip, start_time: u64) -> Epoch {
     let start_height = tip.height - tip.height % EPOCH_BLOCKS;
@@ -108,6 +126,16 @@ impl Chain {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn supply_follows_the_halving_schedule() {
+        use super::*;
+        assert_eq!(issued(0), INITIAL_SUBSIDY);
+        assert_eq!(issued(HALVING_INTERVAL - 1), HALVING_INTERVAL as i64 * INITIAL_SUBSIDY);
+        assert_eq!(issued(HALVING_INTERVAL), HALVING_INTERVAL as i64 * INITIAL_SUBSIDY + INITIAL_SUBSIDY / 2);
+        // the leptons lost to rounding in the later eras stay below one lepton per block of an era
+        assert!((2 * HALVING_INTERVAL as i64 * INITIAL_SUBSIDY - max_supply()).abs() < 64 * HALVING_INTERVAL as i64);
+    }
+
     use super::*;
 
     #[test]

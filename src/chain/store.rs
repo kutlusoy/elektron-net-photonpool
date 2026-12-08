@@ -301,6 +301,23 @@ impl Store {
         Ok((total, rows))
     }
 
+    /// The first block of every difficulty epoch in the history, newest first, with the change against the epoch before it (when that one is stored too).
+    pub fn adjustments(&self, epoch: u32, limit: i64) -> Result<Vec<Value>> {
+        let db = self.db.lock().unwrap();
+        let mut q = db.prepare_cached("SELECT height, time, difficulty FROM blocks WHERE height % ?1 = 0 AND height > 0 ORDER BY height DESC LIMIT ?2")?;
+        let rows: Vec<(i64, i64, f64)> = q.query_map(params![epoch, limit + 1], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<std::result::Result<_, _>>()?;
+        Ok(rows
+            .iter()
+            .take(limit as usize)
+            .enumerate()
+            .map(|(i, (height, time, d))| {
+                let prev = rows.get(i + 1).filter(|p| p.0 == height - epoch as i64);
+                json!({"height": height, "time": time, "difficulty": d,
+                       "changePct": prev.filter(|p| p.2 > 0.0).map(|p| (d / p.2 - 1.0) * 100.0), "epochSecs": prev.map(|p| time - p.1)})
+            })
+            .collect())
+    }
+
     /// The blocks a reorg replaced, newest first.
     pub fn stale(&self, limit: i64) -> Result<Vec<Value>> {
         let db = self.db.lock().unwrap();
@@ -411,6 +428,23 @@ mod tests {
         assert_eq!(s.address_utxos("A", 10).unwrap().len(), 1);
         assert_eq!(s.tx_height("t3").unwrap(), Some(11));
         assert_eq!(s.range().unwrap(), Some((10, 11)));
+    }
+
+    #[test]
+    fn adjustments_compare_each_epoch_start_with_the_one_before() {
+        let s = Store::open(":memory:").unwrap();
+        for (h, t, d) in [(2016u32, 10_000u64, 2.0), (4032, 10_000 + 2016 * 30, 4.0), (8064, 99_999, 5.0), (5, 1, 1.0)] {
+            let mut b = block(h, &format!("h{h}"));
+            b.time = t;
+            b.difficulty = d;
+            s.put(&b).unwrap();
+        }
+        let a = s.adjustments(2016, 10).unwrap();
+        assert_eq!(a.len(), 3);
+        // 8064 has no stored neighbour 2016 blocks earlier, so no change is claimed
+        assert_eq!((a[0]["height"].as_i64(), a[0]["changePct"].is_null()), (Some(8064), true));
+        assert_eq!((a[1]["height"].as_i64(), a[1]["changePct"].as_f64(), a[1]["epochSecs"].as_i64()), (Some(4032), Some(100.0), Some(2016 * 30)));
+        assert!(a[2]["changePct"].is_null());
     }
 
     #[test]

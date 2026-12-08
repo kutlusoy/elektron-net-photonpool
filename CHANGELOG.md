@@ -136,5 +136,9 @@ Mempool explorer, RBF and CPFP
 - Replaced transactions: a transaction that leaves the mempool unmined while another one spends its inputs is recorded (30 days, table `replaced`). New page `/rbf` (menu REPLACED) and `GET /explorer/v1/rbf`; a replaced transaction opens with the old and the new fee rate and the replacement, a replacing transaction lists what it replaced, and full RBF (the old one did not signal) is marked. Signalling is read from the input sequences where the node no longer reports `bip125-replaceable`.
 - CPFP: the transaction page of an unconfirmed transaction lists its ancestors and descendants with their fee rates and shows the own, the package and the effective fee rate (`mempool.cluster`). The fee rate of mempool transactions is now filled in, so the projected-block estimate works for them.
 
+Mempool explorer, difficulty and halving page
+- New page `/difficulty` (menu DIFFICULTY): progress and forecast of the difficulty adjustment with the block time of the running epoch, the halving countdown with the next six halvings, the supply issued by the subsidy schedule against the maximum, a chart of the difficulty at each adjustment and the table of past adjustments (change and duration of each epoch) from the history store.
+- New API `GET /explorer/v1/difficulty/history`; `GET /explorer/v1/difficulty` gained `epoch.startTime`, `blockTime`, `targetBlockTime` and `halving.era`, `issued`, `maxSupply`, `schedule`.
+
 Known limits
 - No real ASIC hardware test yet (first one: Bitaxe, see `doc-elektron/guideline-release-and-bitaxe-test.md`), Stratum V2 not implemented, no mainnet-scale benchmark, Docker images not yet built in CI.

@@ -55,6 +55,7 @@ pub fn routes(chain: Arc<Chain>) -> Router {
         .route("/explorer/v1/graphs", get(|State(c): State<Arc<Chain>>, Query(q): Query<HashMap<String, String>>| async move { reply(c.graphs(q.get("range").map(String::as_str).unwrap_or("1d")).await) }))
         .route("/explorer/v1/graphs/mempool", get(|State(c): State<Arc<Chain>>, Query(q): Query<HashMap<String, String>>| async move { reply(c.mempool_graph(q.get("range").map(String::as_str).unwrap_or("1d")).await) }))
         .route("/explorer/v1/mining", get(|State(c): State<Arc<Chain>>, Query(q): Query<HashMap<String, String>>| async move { reply(c.mining(q.get("range").map(String::as_str).unwrap_or("1d")).await) }))
+        .route("/explorer/v1/difficulty/history", get(|State(c): State<Arc<Chain>>| async move { Json(c.difficulty_history().await) }))
         .route("/explorer/v1/rbf", get(|State(c): State<Arc<Chain>>| async move { Json(c.replaced().await) }))
         .route("/explorer/v1/chaintips", get(|State(c): State<Arc<Chain>>| async move { Json(c.chain_tips().await) }))
         .route("/explorer/v1/pq/blocks", get(|State(c): State<Arc<Chain>>, Query(q): Query<HashMap<String, String>>| async move {
@@ -149,16 +150,24 @@ fn cells_view(s: &Content, n: usize) -> Response {
 }
 
 fn difficulty_view(s: &Content) -> Value {
-    use super::blocks::{subsidy, BLOCK_SPACING, EPOCH_BLOCKS, HALVING_INTERVAL};
+    use super::blocks::{issued, max_supply, subsidy, BLOCK_SPACING, EPOCH_BLOCKS, HALVING_INTERVAL};
     let e = &s.epoch;
     let h = s.tip.height;
     let next_halving = (h / HALVING_INTERVAL + 1) * HALVING_INTERVAL;
+    let schedule: Vec<Value> = (1..=6u32)
+        .map(|k| {
+            let at = (h / HALVING_INTERVAL + k) * HALVING_INTERVAL;
+            json!({"era": at / HALVING_INTERVAL, "height": at, "subsidy": subsidy(at), "estTime": s.tip.time + (at - h) as u64 * BLOCK_SPACING})
+        })
+        .collect();
+    let pace = (e.blocks_in > 0 && s.tip.time > e.start_time).then(|| (s.tip.time - e.start_time) as f64 / e.blocks_in as f64);
     json!({
         "difficulty": s.difficulty,
-        "epoch": {"startHeight": e.start_height, "blocksIn": e.blocks_in, "blocksTotal": EPOCH_BLOCKS, "progress": e.blocks_in as f64 / EPOCH_BLOCKS as f64,
-                  "changePct": e.change_pct, "estTime": e.est_time, "remainingBlocks": EPOCH_BLOCKS - e.blocks_in},
+        "epoch": {"startHeight": e.start_height, "startTime": e.start_time, "blocksIn": e.blocks_in, "blocksTotal": EPOCH_BLOCKS, "progress": e.blocks_in as f64 / EPOCH_BLOCKS as f64,
+                  "changePct": e.change_pct, "estTime": e.est_time, "remainingBlocks": EPOCH_BLOCKS - e.blocks_in, "blockTime": pace, "targetBlockTime": BLOCK_SPACING},
         "halving": {"subsidy": subsidy(h), "nextSubsidy": subsidy(next_halving), "nextHeight": next_halving, "remainingBlocks": next_halving - h,
-                    "estTime": s.tip.time + (next_halving - h) as u64 * BLOCK_SPACING},
+                    "estTime": s.tip.time + (next_halving - h) as u64 * BLOCK_SPACING, "era": h / HALVING_INTERVAL, "interval": HALVING_INTERVAL,
+                    "issued": issued(h), "maxSupply": max_supply(), "schedule": schedule},
     })
 }
 
@@ -225,7 +234,7 @@ pub async fn serve_standalone(cfg: Config, chain: Arc<Chain>) -> Result<()> {
     let playlist = music.clone();
     let gate = Gate { limiter: Arc::new(Limiter::new(cfg.public.rate_per_min)), trust_proxy: cfg.public.trust_proxy };
     let app = routes(chain)
-        .merge(crate::public::assets(&cfg.api.ui_dir, &["/", "/block/*id", "/tx/*txid", "/blocks", "/mempool-block/*n", "/address/*addr", "/mining", "/graphs", "/rbf"]))
+        .merge(crate::public::assets(&cfg.api.ui_dir, &["/", "/block/*id", "/tx/*txid", "/blocks", "/mempool-block/*n", "/address/*addr", "/mining", "/graphs", "/rbf", "/difficulty"]))
         .route("/music/playlist.json", get(move || crate::music::playlist_response(playlist.clone())))
         .nest_service("/music", crate::music::files(music))
         .layer(middleware::from_fn_with_state(gate, guard));
