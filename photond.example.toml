@@ -7,6 +7,14 @@
 # Apply a change with `systemctl restart photond`. Check a file without starting the pool: `photond -c photond.toml check`.
 # A typo in a section name or a value of the wrong type is an error at start; an unknown key inside a known section is ignored, so check the spelling.
 
+[service]
+# What this instance runs.
+# Options: "pool"    the mining pool (Stratum, ledger, payouts), as before
+#          "mempool" the mempool explorer alone: no wallet, no Stratum, no payouts, no operator listener; only [node], [pool] network, [public] and [explorer] are used
+#          "both"    pool and explorer in one process; the start page of the web UI is then the MEMPOOL view and the pool page moves to /pool
+# Default "pool". See doc-elektron/guideline-mempool-module.md.
+mode = "pool"
+
 [node]
 # JSON-RPC of your Elektron Net node.
 # Options: any http URL, "http://host:port". Mainnet RPC port is 8332 by default; never expose it to the internet.
@@ -204,6 +212,21 @@ enabled = true
 url = "https://raw.githubusercontent.com/kutlusoy/elektron-net-registry/main"
 # The Name of this pool's line in pools.txt. Options: any text; "" uses the name of the [public] section. Default "".
 name = ""
+
+[explorer]
+# Mempool and chain explorer module, read-only (API under /explorer/v1/, views in the web UI). It uses its own node connection.
+# In the service mode "mempool" the public listener of [public] is always started, whatever [public] enabled says.
+# Options: true | false. Default: true for the service modes "mempool" and "both", false for "pool" (not set here).
+# enabled = true
+# How often the node tip and the mempool totals are polled, in milliseconds.
+# Options: whole number >= 200. Default 1000.
+poll_ms = 1000
+# The fee histogram (all mempool transactions are read from the node) and the fee estimates are refreshed at most this often, and on every new block.
+# Options: whole number of seconds >= 1. Default 10. A large mempool makes the histogram call expensive: raise it before raising poll_ms.
+histogram_secs = 10
+# Node calls of the explorer that may run at the same time.
+# Options: whole number >= 1. Default 2.
+rpc_max_concurrent = 2
 
 [public]
 # Public pool page and read-only API on their own listener (off by default). Put a TLS reverse proxy in front: systemd/Caddyfile.example.

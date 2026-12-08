@@ -3,8 +3,12 @@ use serde::Deserialize;
 
 #[derive(Deserialize)]
 pub struct Config {
+    #[serde(default)]
+    pub service: ServiceCfg,
     pub node: NodeCfg,
     pub pool: PoolCfg,
+    #[serde(default)]
+    pub explorer: ExplorerCfg,
     #[serde(default)]
     pub api: ApiCfg,
     #[serde(default)]
@@ -20,6 +24,49 @@ pub struct Config {
     #[serde(default)]
     pub registry: RegistryCfg,
 }
+
+/// What this instance runs: the mining pool, the mempool explorer, or both in one process.
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ServiceMode {
+    #[default]
+    Pool,
+    Mempool,
+    Both,
+}
+
+#[derive(Deserialize, Clone, Default)]
+pub struct ServiceCfg {
+    #[serde(default)]
+    pub mode: ServiceMode,
+}
+
+/// Mempool and chain explorer module (see doc-elektron/guideline-mempool-module.md).
+#[derive(Deserialize, Clone)]
+pub struct ExplorerCfg {
+    /// Unset: on for the service modes "mempool" and "both", off for "pool".
+    #[serde(default)]
+    pub enabled: Option<bool>,
+    /// Interval of the tip and mempool poll in milliseconds.
+    #[serde(default = "d_ex_poll")]
+    pub poll_ms: u64,
+    /// The fee histogram and the fee estimates are refreshed at most this often, and on every new block.
+    #[serde(default = "d_ex_hist")]
+    pub histogram_secs: u64,
+    /// Node calls of the explorer that may run at the same time.
+    #[serde(default = "d_ex_conc")]
+    pub rpc_max_concurrent: usize,
+}
+
+impl Default for ExplorerCfg {
+    fn default() -> Self {
+        toml::from_str("").unwrap()
+    }
+}
+
+fn d_ex_poll() -> u64 { 1000 }
+fn d_ex_hist() -> u64 { 10 }
+fn d_ex_conc() -> usize { 2 }
 
 /// Block attribution in the Elektron Net registry (explorers show which pool found a block).
 #[derive(Deserialize, Clone)]
@@ -421,6 +468,14 @@ pub struct Network {
 }
 
 impl Config {
+    pub fn runs_pool(&self) -> bool {
+        self.service.mode != ServiceMode::Mempool
+    }
+
+    pub fn explorer_on(&self) -> bool {
+        self.explorer.enabled.unwrap_or(self.service.mode != ServiceMode::Pool)
+    }
+
     /// Effective listeners: the configured ports, or `listen` with the default mode.
     pub fn stratum_ports(&self) -> Vec<PortCfg> {
         if self.stratum.ports.is_empty() {
@@ -431,18 +486,31 @@ impl Config {
     }
 
     pub fn load(path: &std::path::Path) -> Result<Self> {
-        let mut cfg: Config = toml::from_str(&std::fs::read_to_string(path)?)?;
+        Self::from_toml(&std::fs::read_to_string(path)?)
+    }
+
+    pub fn from_toml(text: &str) -> Result<Self> {
+        let mut cfg: Config = toml::from_str(text)?;
         // The Docker setup knows where its node is; these override a config copied from the bare-metal example.
         if let Ok(v) = std::env::var("PHOTOND_NODE_RPC_URL") { if !v.is_empty() { cfg.node.rpc_url = v; } }
         if let Ok(v) = std::env::var("PHOTOND_NODE_AUTH") { if !v.is_empty() { cfg.node.auth = v; } }
+        cfg.network()?;
+        cfg.api.normalize_explorer()?;
+        if cfg.explorer.poll_ms < 200 || cfg.explorer.histogram_secs < 1 || cfg.explorer.rpc_max_concurrent < 1 {
+            bail!("explorer.poll_ms must be at least 200, explorer.histogram_secs and explorer.rpc_max_concurrent at least 1");
+        }
+        if !cfg.runs_pool() {
+            if !cfg.explorer_on() {
+                bail!("service.mode \"mempool\" needs the explorer: remove explorer.enabled = false");
+            }
+            return Ok(cfg);
+        }
         if cfg.pool.payout_addresses.is_empty() && !(cfg.payout.wallet_addresses > 0 && !cfg.payout.wallet.is_empty()) {
             bail!("set pool.payout_addresses, or payout.wallet together with payout.wallet_addresses");
         }
-        cfg.network()?;
         if !matches!(cfg.pool.backend.as_str(), "auto" | "batch" | "gbt") {
             bail!("pool.backend must be auto, batch or gbt");
         }
-        cfg.api.normalize_explorer()?;
         if cfg.payout.modes.is_empty() {
             bail!("payout.modes must offer at least one mode");
         }
@@ -590,6 +658,28 @@ mod tests {
     }
 
     #[test]
+    fn service_modes_decide_what_is_required_and_what_runs() {
+        let base = "[node]\nrpc_url = \"http://x\"\nauth = \"u:p\"\n[pool]\nnetwork = \"mainnet\"\n";
+        let wallet = "[payout]\nwallet = \"w\"\nwallet_addresses = 4\n";
+        let pool = Config::from_toml(&format!("{base}{wallet}")).unwrap();
+        assert!(pool.runs_pool() && !pool.explorer_on());
+        let both = Config::from_toml(&format!("[service]\nmode = \"both\"\n{base}{wallet}")).unwrap();
+        assert!(both.runs_pool() && both.explorer_on());
+        let pool_with = Config::from_toml(&format!("{base}{wallet}[explorer]\nenabled = true\n")).unwrap();
+        assert!(pool_with.explorer_on());
+        let both_off = Config::from_toml(&format!("[service]\nmode = \"both\"\n{base}{wallet}[explorer]\nenabled = false\n")).unwrap();
+        assert!(!both_off.explorer_on());
+        // the explorer alone needs no payout addresses, no wallet and no pool options
+        let mem = Config::from_toml(&format!("[service]\nmode = \"mempool\"\n{base}")).unwrap();
+        assert!(!mem.runs_pool() && mem.explorer_on());
+        assert!(Config::from_toml(&format!("[service]\nmode = \"mempool\"\n{base}[explorer]\nenabled = false\n")).is_err());
+        // the pool still needs its addresses, and an unknown mode is refused
+        assert!(Config::from_toml(base).is_err());
+        assert!(Config::from_toml(&format!("[service]\nmode = \"explorer\"\n{base}{wallet}")).is_err());
+        assert!(Config::from_toml(&format!("{base}{wallet}[explorer]\npoll_ms = 50\n")).is_err());
+    }
+
+    #[test]
     fn the_example_configs_load() {
         Config::load(&root("photond.example.toml")).unwrap();
         Config::load(&root("docker/photond.docker.toml")).unwrap();
@@ -602,7 +692,7 @@ mod tests {
         let text = std::fs::read_to_string(root("photond.example.toml")).unwrap();
         let src = include_str!("config.rs");
         let mut missing = Vec::new();
-        for s in ["NodeCfg", "PoolCfg", "ApiCfg", "StratumCfg", "PortCfg", "PayoutCfg", "FeeCfg", "PplnsCfg", "PpsCfg", "PublicCfg", "LedgerCfg", "PhotonCfg"] {
+        for s in ["ServiceCfg", "ExplorerCfg", "NodeCfg", "PoolCfg", "ApiCfg", "StratumCfg", "PortCfg", "PayoutCfg", "FeeCfg", "PplnsCfg", "PpsCfg", "PublicCfg", "LedgerCfg", "PhotonCfg"] {
             for f in fields(src, s) {
                 if !documents(&text, &f) {
                     missing.push(format!("{s}.{f}"));
@@ -636,6 +726,7 @@ mod tests {
         macro_rules! same {
             ($($($a:ident).+),+ $(,)?) => { $( assert_eq!(format!("{:?}", example.$($a).+), format!("{:?}", d.$($a).+), stringify!($($a).+)); )+ };
         }
+        same!(service.mode, explorer.enabled, explorer.poll_ms, explorer.histogram_secs, explorer.rpc_max_concurrent);
         same!(node.poll_ms, pool.refresh_secs, pool.spot_check, pool.backend, pool.autoscale_candidates, pool.min_candidates);
         same!(stratum.enabled, stratum.listen, stratum.initial_difficulty, stratum.min_difficulty, stratum.max_difficulty, stratum.share_secs, stratum.max_connections, stratum.idle_secs, stratum.min_job_interval_ms, stratum.max_jobs_per_sec, stratum.max_job_interval_ms, stratum.version_space_bits, stratum.clean_work_agents, stratum.label_extranonce_agents, stratum.extranonce_agents, stratum.adaptive_jobs, stratum.adaptive_min_interval_ms, stratum.require_address);
         same!(payout.default_mode, payout.modes, payout.min_payout_leptons, payout.max_solo_accounts, payout.dry_run, payout.interval_secs, payout.wallet, payout.wallet_addresses, payout.wallet_passphrase_env, payout.maturity_poll_secs, payout.max_outputs_per_tx, payout.fee_rate, payout.fee_from_explorer, payout.fee_rate_fallback, payout.consolidate_above_coins, payout.consolidate_batch, payout.consolidate_max_txs);
