@@ -28,6 +28,7 @@ Mempool explorer, history and address index (phase 2a and 2c)
 - Post-quantum: a spend is also recognized by the shape of its witness (7,856 B signature plus 32 B key) where the node gives no prevout; the transaction page says whether the script or the shape recognized it. Gold PQ badge, gold frame and count chip on blocks with PQ activity on the strip, gold outline for heavy transactions in the treemap. New API `/explorer/v1/pq/blocks`.
 - Address check: the address page can compare the index with the node's UTXO set (`scantxoutset`, `/explorer/v1/address/<address>/check`): match, older outputs outside the index, or a mismatch. Scans run one at a time, are cached for 60 s and only on request.
 - TRON look: light grid floor, light trail along the blocks strip, corner brackets in the theme colors, turning identity disc at the tip, scan line over projected blocks, wire edges in the treemap. Animation stops with `prefers-reduced-motion`.
+- Mining page `/mining` and graphs page `/graphs`: hash rate, difficulty, block interval, block fill, fees, transactions, PQ spends and, from a new minute sample of the mempool (kept 60 days), pending transactions, size and fees; ranges 6h to all; miner ranking by coinbase text or payout address. API `/explorer/v1/graphs`, `/graphs/mempool` and `/mining`. The store keeps the coinbase address per block now.
 - Menu: the two main entries MEMPOOL and MINING POOL with a section row (DASHBOARD, BLOCKS, NEXT BLOCK, or POOL, ENGINE, MINER, OPS) below the title bar.
 
 Pool (`photond`)

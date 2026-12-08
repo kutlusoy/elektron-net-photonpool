@@ -95,12 +95,12 @@ In `both` mode the pool and the explorer run in one process with separate node c
 
 ### 3.4 Persistent store (from phase 2a)
 
-One SQLite file (`explorer.db`, `[explorer] db_path`, empty switches the store off) written only by the indexer task (`src/chain/indexer.rs`) and read by the API through the same connection (`src/chain/store.rs`, WAL mode, every call short on a blocking thread). Built so far: `blocks`, `txs`, `outs`, `ins` and `addr_tx`. Planned: `mempool_stats`, `replaced` and `pools`. Content:
+One SQLite file (`explorer.db`, `[explorer] db_path`, empty switches the store off) written only by the indexer task (`src/chain/indexer.rs`) and read by the API through the same connection (`src/chain/store.rs`, WAL mode, every call short on a blocking thread). Built so far: `blocks`, `mempool_stats`, `txs`, `outs`, `ins` and `addr_tx`. Planned: `replaced` and `pools` (attribution from the registry; today a miner is named by its coinbase text or payout address). Content:
 
 | Table | Content | Retention |
 |---|---|---|
 | `blocks` | per block: height, hash, time, size, weight, tx count, total fees, median fee rate, fee percentiles, subsidy, coinbase text, attestation hash, miner (registry name when known), difficulty, orphan flag | forever (key figures only, about 300 bytes a block, 525,600 blocks a year about 150 MB) |
-| `mempool_stats` | one sample per minute: tx count, vsize, total fees, incoming rate, fee histogram | 60 days at full rate, then hourly |
+| `mempool_stats` | one sample per minute: tx count, vsize, total fees | 60 days (planned: incoming rate, fee histogram, hourly samples after that) |
 | `txs` | txid to (height, position) of the block it is in, for lookup | retained window only |
 | `outs`, `ins` and `addr_tx` | per output (txid, n, address, value), per input (spent txid and n, spending txid, address and value from the prevout) and per address and transaction (position, net change); unspent outputs are the `outs` rows without an `ins` row (section 8) | retained window only |
 | `replaced` | RBF replacements seen in the mempool (replaced txid, replacing txid, time, fee delta) | 30 days |
@@ -129,6 +129,9 @@ Namespace `/explorer/v1/`, JSON, mounted on the public listener and on the opera
 | `GET /explorer/v1/address/:addr` | `{address, balance, received, spent, nTx, nUtxo, index{from,to,target,tip,percent,complete}}` within the indexed window; 400 for a bad address or when the index is off |
 | `GET /explorer/v1/address/:addr/txs?after=height:pos` | history, newest first, 25 per page: `{txs[{txid,height,pos,time,delta}], more}` |
 | `GET /explorer/v1/address/:addr/utxos` | unspent outputs (at most 100) |
+| `GET /explorer/v1/graphs?range=6h\|1d\|7d\|30d\|all` | per bucket (about 120, at least 60 s wide) from the block history: `{t, n, difficulty, weight, fees, txs, size, pqOutputs, pqSpends, first, last}`; the client derives hash rate (difficulty times 2^32 over the block interval), interval and fill |
+| `GET /explorer/v1/graphs/mempool?range=` | the minute samples of the mempool per bucket: `{t, count, vsize, fees, peak}` |
+| `GET /explorer/v1/mining?range=1d\|7d\|30d\|all` | `{total{blocks,first,last,difficulty,fees}, miners[{key,kind,blocks,fees,subsidy,lastHeight,address}]}`; a miner is the coinbase text when there is one, else the address of the largest coinbase output |
 | `GET /explorer/v1/address/:addr/check` | compares the indexed balance with the node's UTXO set (`scantxoutset`): `{verdict: match \| older \| mismatch \| indexing \| behind, node{balance,nUtxo,height}, index{balance,nUtxo,from,to}, difference}`; scans run one at a time with a 2 s pause, results are cached for 60 s, a scan is cut off after 300 s |
 | `GET /explorer/v1/events` | Server-Sent Events: `tip`, `mempool` (count, vsize, fee summary), `blocks` (projected blocks changed) |
 
@@ -171,6 +174,7 @@ The page paths of section 5.2 and the scripts of the explorer views are added to
 - **Real URLs:** every page has its own path and works as a deep link and with the browser back button (History API in `spa.js`). The server answers all view paths with the shell (explicit list in `src/public.rs`).
 - **Units and format:** ELEK with the choice ELEK, mELEK, bit, lepton (as in `elektron-net-mobile`), thousands separator and UTC or local time switchable, addresses `be1...`.
 
+- **Graphs:** drawn on a canvas by `graphs.js` in the theme colors (glowing line, area, grid, time axis, hover value), with the data table under every graph as text equivalent. The history comes from the store, so a graph covers the time the explorer has run plus the blocks it read back; the hash rate is an estimate from the difficulty and the measured block interval.
 - **TRON look:** the explorer pages sit on a light grid floor (perspective grid that scrolls slowly toward the viewer), the blocks strip has a light trail with a light cycle running along it behind the tiles, every box has corner brackets in the two theme colors (`--c1` top left, `--c2` bottom right) and a neon rule under its heading, the tip carries a turning dashed identity disc, projected blocks are swept by a scan line and treemap cells get a bright wire edge. All of it is CSS on the theme variables, so every theme recolors it. `prefers-reduced-motion` stops all animation.
 - **Cockpit:** from 900 px the dashboard fits one screen without page scrolling: search, status strip, blocks strip, then three panes side by side (mempool with fee histogram, the projected block as a treemap, network with the tabs fees, difficulty, halving and chain). A pane that holds more than fits scrolls inside itself. Below 900 px one pane is shown at a time, chosen by the tabs MEMPOOL, BLOCK and INFO. The latest blocks have their own page `/blocks`, so the dashboard carries no long table.
 - **Treemap:** a projected block is drawn on a canvas (`treemap.js`) as a squarified treemap: the area is the weight, the color the fee rate (same hue scale as the tiles) and a gold outline marks transactions of 8,000 WU or more, which is the size class of a post-quantum payment (about 8,500 WU). Hover or tap shows the transaction; `/mempool-block/:n` draws the same treemap large with the 50 highest fee rates below it.
@@ -179,7 +183,7 @@ The page paths of section 5.2 and the scripts of the explorer views are added to
 
 ### 5.2 Navigation and routes
 
-Title bar: logo and name, the two main entries MEMPOOL (where the explorer runs) and MINING POOL (where the pool runs), language, music player, clock. Under the bar a section row lists the items of the active entry: MEMPOOL has DASHBOARD, BLOCKS and NEXT BLOCK (later GRAPHS, MINING, TOOLS), MINING POOL has POOL, ENGINE, MINER and OPS (operator listener only). The row scrolls sideways on a phone, so the same items stay reachable there. Block, transaction and address pages keep MEMPOOL highlighted.
+Title bar: logo and name, the two main entries MEMPOOL (where the explorer runs) and MINING POOL (where the pool runs), language, music player, clock. Under the bar a section row lists the items of the active entry: MEMPOOL has DASHBOARD, BLOCKS, NEXT BLOCK, MINING and GRAPHS (later TOOLS), MINING POOL has POOL, ENGINE, MINER and OPS (operator listener only). The row scrolls sideways on a phone, so the same items stay reachable there. Block, transaction and address pages keep MEMPOOL highlighted.
 
 | Path | Page |
 |---|---|
@@ -187,8 +191,8 @@ Title bar: logo and name, the two main entries MEMPOOL (where the explorer runs)
 | `/blocks`, `/block/:id` | block list, block page (id is hash or height) |
 | `/tx/:txid` | transaction |
 | `/address/:addr` | address: balance, history, unspent outputs, indexing notice |
-| `/mining`, `/mining/pool/:id`, `/mining/pools` | mining dashboard, pool page, pool ranking |
-| `/graphs`, `/graphs/:name` | graph overview and one graph |
+| `/mining` | mining page: hash rate, difficulty, blocks, interval, hash rate graph and the miner ranking for 1d, 7d, 30d or all (later `/mining/pool/:id` with the registry) |
+| `/graphs` | ten graphs with a range switch (6h, 1d, 7d, 30d, all): hash rate, difficulty, block interval, block fill, fees and transactions per block, PQ spends, pending transactions, mempool size, pending fees; each has a data table twin (later `/graphs/:name`) |
 | `/mempool-block/:index` | one projected block (the path mempool.space uses) |
 | `/rbf` | replacements |
 | `/difficulty` | difficulty and halving |
@@ -323,7 +327,7 @@ Limits and consequences:
 
 ## 9. Phases
 
-Status of 2a: the dashboard with the blocks strip and the projector, the block page, the transaction page, the search, `/blocks`, the SQLite store with the block history and the backfill of the retained window are built. The address index and address page (planned for 2c) are built as well. Still open in 2a: the theme and unit switch.
+Status of 2a: the dashboard with the blocks strip and the projector, the block page, the transaction page, the search, `/blocks`, the SQLite store with the block history and the backfill of the retained window are built. The address index and address page (planned for 2c) are built as well. Still open in 2a: the theme and unit switch. Of 2b the mining page, the graphs and the history survive-a-restart store are built; the registry based pool pages, the difficulty and halving page and chain tips are open.
 
 | Phase | Content | Exit criterion |
 |---|---|---|
