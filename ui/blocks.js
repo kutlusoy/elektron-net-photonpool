@@ -214,7 +214,7 @@ Views.tx = (() => {
     const s = t.status;
     const state = s.confirmed ? `<span class="state ok">${esc(T('CONFIRMED'))}</span> <span class="dim">${esc(T('{n} confirmations', { n: num(s.confirmations) }))}</span>` : `<span class="state warn pulse">${esc(T('UNCONFIRMED'))}</span> <span class="dim">${esc(T('in the mempool'))}</span>`;
     const where = s.confirmed ? `<p>${esc(T('in block'))} ${lnk('/block/' + s.hash, '#' + num(s.height))} <span class="dim">${esc(stamp(s.time))}</span></p>` : '';
-    $('#t-head').innerHTML = `<h1 class="xh"><span>${esc(T('TRANSACTION'))}</span>${t.pq ? pqTag() : ''}</h1>${hashRow('txid', t.txid)}<p class="stat">${state}</p>${where}${s.confirmed ? '' : eta()}`;
+    $('#t-head').innerHTML = `<h1 class="xh"><span>${esc(T('TRANSACTION'))}</span>${t.pq ? pqTag() : ''}</h1>${hashRow('txid', t.txid)}<p class="watch">${Alerts.button('tx', t.txid)}</p><p class="stat">${state}</p>${where}${s.confirmed ? '' : eta()}`;
   }
 
   function flowBox() {
@@ -445,7 +445,7 @@ Views.address = (() => {
     copyHandler(root, offs);
     $('#a-more').addEventListener('click', more);
     $('#a-chkbtn').addEventListener('click', check);
-    $('#a-head').innerHTML = `<h1 class="xh"><span>${esc(T('ADDRESS'))}</span>${isPq(addr) ? pqTag() : ''}</h1>${hashRow(T('address'), addr)}`;
+    $('#a-head').innerHTML = `<h1 class="xh"><span>${esc(T('ADDRESS'))}</span>${isPq(addr) ? pqTag() : ''}</h1>${hashRow(T('address'), addr)}<p class="watch">${Alerts.button('address', addr)}</p>`;
     Modules.ready.then(() => load(true));
     timers.push(setInterval(() => load(false), 10000));
   }

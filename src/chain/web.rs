@@ -494,7 +494,7 @@ pub async fn serve_standalone(cfg: Config, chain: Arc<Chain>) -> Result<()> {
     let playlist = music.clone();
     let gate = Gate { limiter: Arc::new(Limiter::new(cfg.public.rate_per_min)), trust_proxy: cfg.public.trust_proxy };
     let app = routes(chain)
-        .merge(crate::public::assets(&cfg.api.ui_dir, &["/", "/block/*id", "/tx/*txid", "/blocks", "/mempool-block/*n", "/address/*addr", "/mining", "/graphs", "/rbf", "/difficulty", "/broadcast", "/api-docs"]))
+        .merge(crate::public::assets(&cfg.api.ui_dir, &["/", "/block/*id", "/tx/*txid", "/blocks", "/mempool-block/*n", "/address/*addr", "/mining", "/graphs", "/rbf", "/difficulty", "/broadcast", "/api-docs", "/alerts"]))
         .route("/music/playlist.json", get(move || crate::music::playlist_response(playlist.clone())))
         .nest_service("/music", crate::music::files(music))
         .layer(middleware::from_fn_with_state(gate, guard));

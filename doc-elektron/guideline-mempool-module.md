@@ -360,6 +360,10 @@ Differences a client must know: amounts are leptons and fee rates lepton per vir
 
 `src/chain/export.rs` writes CSV (UTF-8, header row, ISO 8601 UTC times): `/explorer/v1/export/graphs.csv?range=`, `mining.csv?range=`, `blocks.csv?from=&count=` (1000 at most, oldest first) and `address/:addr/txs.csv` (5000 rows at most, newest first, from the address index). A text field that starts with `=`, `+`, `-` or `@` gets a leading apostrophe so a spreadsheet does not run it. The pages show a CSV link next to the range selector, on the blocks list and on the address transactions.
 
+### 8.5 Browser notifications
+
+`ui/alerts.js` keeps a watch list (`photon-watch`, 20 entries at most) and an event history (`photon-watch-log`, 50 entries) in `localStorage` and polls `/explorer/v1/tx/:txid` and `/explorer/v1/address/:addr` every 30 seconds while a tab of the site is open. A transaction raises an event when it confirms, reaches 6 confirmations, is replaced or disappears; an address when its transaction count, balance or unconfirmed change differs from the last look. Events appear in the history on `/alerts` and, where the browser permission is granted, as system notifications. There is no server side state, no account and no push service: a closed browser gets no notification. The polling counts against the per-client request limit.
+
 ## 9. Phases
 
 Status of 2a: the dashboard with the blocks strip and the projector, the block page, the transaction page, the search, `/blocks`, the SQLite store with the block history and the backfill of the retained window are built. The address index and address page (planned for 2c) are built as well. The theme, amount unit (ELEK or lepton) and time zone (UTC or local) switch is built too (`ui/prefs.js`, kept in localStorage). Of 2b the mining page, the graphs and the history survive-a-restart store are built; the registry names on blocks and in the miner ranking, chain tips and replaced blocks are built; pool pages, the difficulty and halving page and chain tips are open.
