@@ -2,6 +2,14 @@
 #   cp stack.conf.example stack.conf
 # Every setting has a default; leave a line out to keep it. Only KEY=VALUE lines are read (no shell).
 
+# --- What to install ---
+# pool    the mining pool: Stratum, ledger, payouts, pool pages
+# mempool the mempool explorer alone: node and web UI, no wallet, no Stratum, no payouts, no operator listener
+# both    pool and mempool explorer in one process and one web UI; the start page is then the MEMPOOL view and the pool page is /pool
+# Switching later and running ./install.sh again is an update, not a reinstall. Switching to mempool stops payouts (the wallet stays untouched).
+# Options: pool | mempool | both. Default both.
+SERVICE=both
+
 # --- Public page and HTTPS (Caddy) ---
 # Domain of the pool (its DNS A/AAAA record must point at this server). Leave empty to run without
 # Caddy: the public page is then only available on 127.0.0.1:8082.
