@@ -190,6 +190,8 @@ const ASSETS: &[(&str, &str, &str)] = &[
     ("/lang/nl.js", "lang/nl.js", "text/javascript; charset=utf-8"),
     ("/lang/pl.js", "lang/pl.js", "text/javascript; charset=utf-8"),
     ("/lang/ru.js", "lang/ru.js", "text/javascript; charset=utf-8"),
+    ("/lang/sv.js", "lang/sv.js", "text/javascript; charset=utf-8"),
+    ("/lang/el.js", "lang/el.js", "text/javascript; charset=utf-8"),
     ("/llms.txt", "llms.txt", "text/plain; charset=utf-8"),
     ("/robots.txt", "robots.txt", "text/plain; charset=utf-8"),
     ("/favicon.ico", "favicon.ico", "image/x-icon"),
