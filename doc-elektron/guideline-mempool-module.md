@@ -221,7 +221,7 @@ Status (mempool with position in the projected blocks and estimated time, confir
 ### 5.4 Elektron Net specifics
 
 - **Time scale:** blocks every 60 s, so the projected blocks strip shows time in minutes, the confirmation estimates are minutes, and the default graph ranges are chosen for a 1,440 blocks per day chain.
-- **Networks:** `[pool] network` accepts mainnet, testnet, testnet4 and regtest, and the explorer follows the node on that network. The prune depth is taken per network from the node's chainparams (mainnet 197,280, testnet and testnet4 300, regtest 100). Test networks allow minimum difficulty blocks, so the difficulty forecast carries a warning there.
+- **Networks:** `[pool] network` accepts mainnet, testnet, testnet4 and regtest, and the explorer follows the node on that network. The prune depth is taken per network from the node's chainparams (mainnet and testnet4 197,280, testnet 300, regtest 100). Test networks allow minimum difficulty blocks, so the difficulty forecast carries a warning there.
 - **Pruning:** every page that needs old data shows the retained window and the store's own history start. Outside both, the page says "pruned" with the reason instead of an error.
 - **Attestation:** each block carries the UTXO set commitment (MuHash from height 137,000). The explorer shows it, and checkpoint snapshots (every 197,280 blocks) are marked.
 - **Chain facts:** halving every 2,102,400 blocks, difficulty epoch 2016 blocks (1.4 days), address prefix `be`, units ELEK and lepton, coin type 1370 for wallet links.

@@ -18,7 +18,7 @@ use tokio::sync::{watch, Semaphore};
 /// Mandatory prune depth per network (`MandatoryPruneDepth` in the node's chainparams).
 pub fn prune_depth(network: &str) -> u32 {
     match network {
-        "mainnet" => 197_280,
+        "mainnet" | "testnet4" => 197_280,
         "regtest" => 100,
         _ => 300,
     }
@@ -207,7 +207,8 @@ mod tests {
         let mut c = Content::default();
         c.tip.height = 300_000;
         assert_eq!(Chain::retention_from("mainnet", &c), 300_000 - 197_280);
-        assert_eq!(Chain::retention_from("testnet4", &c), 300_000 - 300);
+        assert_eq!(Chain::retention_from("testnet4", &c), 300_000 - 197_280);
+        assert_eq!(Chain::retention_from("testnet", &c), 300_000 - 300);
         assert_eq!(Chain::retention_from("regtest", &c), 300_000 - 100);
         c.prune_height = 123_456;
         assert_eq!(Chain::retention_from("mainnet", &c), 123_456);
