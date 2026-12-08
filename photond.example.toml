@@ -227,6 +227,9 @@ histogram_secs = 10
 # Node calls of the explorer that may run at the same time.
 # Options: whole number >= 1. Default 2.
 rpc_max_concurrent = 2
+# Number of projected blocks (the blocks the node would mine next from the mempool) shown by the explorer.
+# Options: whole number 1 to 16. Default 8.
+projected_blocks = 8
 
 [public]
 # Public pool page and read-only API on their own listener (off by default). Put a TLS reverse proxy in front: systemd/Caddyfile.example.

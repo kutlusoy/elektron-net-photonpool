@@ -56,6 +56,9 @@ pub struct ExplorerCfg {
     /// Node calls of the explorer that may run at the same time.
     #[serde(default = "d_ex_conc")]
     pub rpc_max_concurrent: usize,
+    /// Number of projected blocks shown (what the node would mine next).
+    #[serde(default = "d_ex_proj")]
+    pub projected_blocks: usize,
 }
 
 impl Default for ExplorerCfg {
@@ -67,6 +70,7 @@ impl Default for ExplorerCfg {
 fn d_ex_poll() -> u64 { 1000 }
 fn d_ex_hist() -> u64 { 10 }
 fn d_ex_conc() -> usize { 2 }
+fn d_ex_proj() -> usize { 8 }
 
 /// Block attribution in the Elektron Net registry (explorers show which pool found a block).
 #[derive(Deserialize, Clone)]
@@ -496,8 +500,8 @@ impl Config {
         if let Ok(v) = std::env::var("PHOTOND_NODE_AUTH") { if !v.is_empty() { cfg.node.auth = v; } }
         cfg.network()?;
         cfg.api.normalize_explorer()?;
-        if cfg.explorer.poll_ms < 200 || cfg.explorer.histogram_secs < 1 || cfg.explorer.rpc_max_concurrent < 1 {
-            bail!("explorer.poll_ms must be at least 200, explorer.histogram_secs and explorer.rpc_max_concurrent at least 1");
+        if cfg.explorer.poll_ms < 200 || cfg.explorer.histogram_secs < 1 || cfg.explorer.rpc_max_concurrent < 1 || !(1..=16).contains(&cfg.explorer.projected_blocks) {
+            bail!("explorer.poll_ms must be at least 200, explorer.histogram_secs and explorer.rpc_max_concurrent at least 1, explorer.projected_blocks 1 to 16");
         }
         if !cfg.runs_pool() {
             if !cfg.explorer_on() {
@@ -726,7 +730,7 @@ mod tests {
         macro_rules! same {
             ($($($a:ident).+),+ $(,)?) => { $( assert_eq!(format!("{:?}", example.$($a).+), format!("{:?}", d.$($a).+), stringify!($($a).+)); )+ };
         }
-        same!(service.mode, explorer.enabled, explorer.poll_ms, explorer.histogram_secs, explorer.rpc_max_concurrent);
+        same!(service.mode, explorer.enabled, explorer.poll_ms, explorer.histogram_secs, explorer.rpc_max_concurrent, explorer.projected_blocks);
         same!(node.poll_ms, pool.refresh_secs, pool.spot_check, pool.backend, pool.autoscale_candidates, pool.min_candidates);
         same!(stratum.enabled, stratum.listen, stratum.initial_difficulty, stratum.min_difficulty, stratum.max_difficulty, stratum.share_secs, stratum.max_connections, stratum.idle_secs, stratum.min_job_interval_ms, stratum.max_jobs_per_sec, stratum.max_job_interval_ms, stratum.version_space_bits, stratum.clean_work_agents, stratum.label_extranonce_agents, stratum.extranonce_agents, stratum.adaptive_jobs, stratum.adaptive_min_interval_ms, stratum.require_address);
         same!(payout.default_mode, payout.modes, payout.min_payout_leptons, payout.max_solo_accounts, payout.dry_run, payout.interval_secs, payout.wallet, payout.wallet_addresses, payout.wallet_passphrase_env, payout.maturity_poll_secs, payout.max_outputs_per_tx, payout.fee_rate, payout.fee_from_explorer, payout.fee_rate_fallback, payout.consolidate_above_coins, payout.consolidate_batch, payout.consolidate_max_txs);

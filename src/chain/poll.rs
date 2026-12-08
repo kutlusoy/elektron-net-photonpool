@@ -8,7 +8,7 @@ const LEPTONS: f64 = 1e8;
 
 impl Chain {
     /// Node call that waits for one of the few slots reserved for the explorer.
-    async fn rpc(&self, method: &str, params: Value) -> Result<Value> {
+    pub(super) async fn rpc(&self, method: &str, params: Value) -> Result<Value> {
         let _slot = self.sem.acquire().await?;
         self.node.call(method, params).await
     }
@@ -62,7 +62,12 @@ impl Chain {
             c.chain = info["chain"].as_str().unwrap_or("").to_string();
             c.syncing = info["initialblockdownload"].as_bool().unwrap_or(false);
             c.prune_height = info["pruneheight"].as_u64().unwrap_or(0) as u32;
+            c.difficulty = info["difficulty"].as_f64().unwrap_or(0.0);
             c.tip = Tip { height: header["height"].as_u64().unwrap_or(0) as u32, hash: best, time: header["time"].as_u64().unwrap_or(0) };
+            c.recent = self.recent_blocks(&prev.recent, c.tip.height).await;
+            if let Ok(e) = self.epoch(&c.tip, &prev.epoch).await {
+                c.epoch = e;
+            }
         }
         let mi = self.rpc("getmempoolinfo", json!([])).await?;
         let min_coin = mi["mempoolminfee"].as_f64().unwrap_or(0.0).max(mi["minrelaytxfee"].as_f64().unwrap_or(0.0));
@@ -72,17 +77,25 @@ impl Chain {
         c.mempool.min_fee = lepton_per_vb(min_coin);
         let refresh = new_tip || histogram_due;
         if refresh {
-            c.mempool.histogram = self.fee_histogram().await?;
+            (c.mempool.histogram, c.mempool.projected, c.mempool.rest) = self.mempool_model().await?;
             c.mempool.histogram_at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
             c.fees = self.fees(c.mempool.min_fee).await;
         }
         Ok((c, refresh))
     }
 
-    async fn fee_histogram(&self) -> Result<Vec<super::Bucket>> {
+    /// Reads every mempool transaction once: the fee histogram and the projected blocks. The CPU work runs off the async threads (they are shared with the pool).
+    async fn mempool_model(&self) -> Result<(Vec<super::Bucket>, Vec<super::model::Proj>, super::model::Rest)> {
         let pool = self.rpc("getrawmempool", json!([true])).await?;
-        let map = pool.as_object().ok_or_else(|| anyhow!("bad getrawmempool"))?;
-        Ok(histogram(map.values().map(|e| ((e["fees"]["base"].as_f64().unwrap_or(0.0) * LEPTONS).round() as u64, e["vsize"].as_u64().unwrap_or(0)))))
+        let blocks = self.cfg.projected_blocks;
+        tokio::task::spawn_blocking(move || {
+            let map = pool.as_object().ok_or_else(|| anyhow!("bad getrawmempool"))?;
+            let entries = super::model::parse_entries(map);
+            let hist = histogram(entries.iter().map(|e| (e.fee, e.weight.div_ceil(4))));
+            let (proj, rest) = super::model::project(&entries, blocks, super::model::BLOCK_WEIGHT);
+            Ok((hist, proj, rest))
+        })
+        .await?
     }
 
     /// Fee estimates of the node; a target the node cannot answer yet falls back to the minimum fee.
@@ -111,8 +124,10 @@ mod tests {
     fn answer(method: &str, params: &Value) -> Value {
         match method {
             "getbestblockhash" => json!(TIP),
-            "getblockchaininfo" => json!({"chain": "regtest", "initialblockdownload": false, "pruneheight": 1234}),
+            "getblockchaininfo" => json!({"chain": "regtest", "initialblockdownload": false, "pruneheight": 1234, "difficulty": 12.5}),
             "getblockheader" => json!({"height": 150, "time": 1_700_000_000u64}),
+            "getblockhash" => json!("bb00000000000000000000000000000000000000000000000000000000000002"),
+            "getblockstats" => json!({"blockhash": format!("{:064x}", params[0].as_u64().unwrap()), "height": params[0], "time": 1_700_000_000u64 - (150 - params[0].as_u64().unwrap()) * 60, "txs": 12, "total_size": 3000, "total_weight": 9000, "totalfee": 4200, "subsidy": 500_000_000, "feerate_percentiles": [1.0, 2.0, 5.0, 9.0, 20.0]}),
             "getmempoolinfo" => json!({"size": 3, "bytes": 600, "total_fee": 0.00006, "mempoolminfee": 0.00001, "minrelaytxfee": 0.00001}),
             "getrawmempool" => json!({
                 "t1": {"vsize": 200, "fees": {"base": 0.000002}},
@@ -145,6 +160,12 @@ mod tests {
         assert!(refreshed && c.connected && !c.syncing);
         assert_eq!((c.chain.as_str(), c.tip.height, c.tip.hash.as_str(), c.tip.time, c.prune_height), ("regtest", 150, TIP, 1_700_000_000, 1234));
         assert_eq!(Chain::retention_from(&c), 1234);
+        assert_eq!(c.difficulty, 12.5);
+        // the last 30 blocks, oldest first, read with getblockstats
+        assert_eq!((c.recent.len(), c.recent[0].height, c.recent[29].height, c.recent[29].median, c.recent[29].txs), (30, 121, 150, 5.0, 12));
+        assert_eq!((c.epoch.start_height, c.epoch.blocks_in), (0, 150));
+        // three transactions of 800 weight fit in the first projected block
+        assert_eq!((c.mempool.projected.len(), c.mempool.projected[0].n_tx, c.mempool.rest.n_tx), (1, 3, 0));
         assert_eq!((c.mempool.count, c.mempool.vsize, c.mempool.total_fees, c.mempool.min_fee), (3, 600, 6000, 1.0));
         let at = |f: f64| c.mempool.histogram.iter().find(|b| b.fee == f).unwrap().count;
         assert_eq!((at(1.0), at(10.0), at(20.0)), (1, 1, 1));

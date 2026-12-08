@@ -1,11 +1,14 @@
 //! Mempool and chain explorer module: follows the node, keeps an immutable snapshot of tip, mempool and fees, and serves it read-only.
 //! It owns its node connection and shares no lock with the pool (doc-elektron/guideline-mempool-module.md, section 6).
 
+mod blocks;
+mod model;
 mod poll;
 pub mod web;
 
 use crate::config::{Config, ExplorerCfg};
 use crate::rpc::NodeRpc;
+pub use blocks::{BlockInfo, Epoch};
 use anyhow::{bail, Context, Result};
 use std::sync::atomic::AtomicUsize;
 use std::sync::Arc;
@@ -50,6 +53,8 @@ pub struct Mempool {
     pub min_fee: f64,
     pub histogram: Vec<Bucket>,
     pub histogram_at: u64,
+    pub projected: Vec<model::Proj>,
+    pub rest: model::Rest,
 }
 
 /// Recommended fee rates in leptons per virtual byte.
@@ -71,6 +76,9 @@ pub struct Content {
     pub chain: String,
     pub tip: Tip,
     pub prune_height: u32,
+    pub difficulty: f64,
+    pub epoch: Epoch,
+    pub recent: Vec<BlockInfo>,
     pub mempool: Mempool,
     pub fees: Fees,
 }
