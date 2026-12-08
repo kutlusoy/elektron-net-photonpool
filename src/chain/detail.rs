@@ -76,6 +76,20 @@ fn is_pq(script_pub_key: &Value) -> bool {
     script_pub_key["type"] == "witness_unknown" && script_pub_key["hex"].as_str().map_or(false, |h| h.len() == 84 && h.starts_with("5228"))
 }
 
+/// Witness of a PQ spend (EIP-2, SLH-DSA-SHA2-128s): the signature of 7,856 bytes and the public key of 32 bytes.
+const PQ_WITNESS: [usize; 2] = [7856, 32];
+
+/// How an input is recognized as a PQ spend: by the script of the output it spends (what the consensus rules look at), else by the shape of its witness.
+fn pq_input(input: &Value) -> Option<&'static str> {
+    if is_pq(&input["prevout"]["scriptPubKey"]) {
+        Some("script")
+    } else if witness_sizes(input) == PQ_WITNESS {
+        Some("signature")
+    } else {
+        None
+    }
+}
+
 fn witness_sizes(input: &Value) -> Vec<usize> {
     input["txinwitness"].as_array().map(|w| w.iter().map(|x| x.as_str().map_or(0, |s| s.len() / 2)).collect()).unwrap_or_default()
 }
@@ -85,7 +99,7 @@ pub(super) fn pq_counts(t: &Value) -> (u64, u64, u64) {
     let outs = t["vout"].as_array().map_or(0, |a| a.iter().filter(|o| is_pq(&o["scriptPubKey"])).count() as u64);
     let (mut spends, mut bytes) = (0u64, 0u64);
     for i in t["vin"].as_array().into_iter().flatten() {
-        if is_pq(&i["prevout"]["scriptPubKey"]) {
+        if pq_input(i).is_some() {
             spends += 1;
             bytes += witness_sizes(i).iter().sum::<usize>() as u64;
         }
@@ -109,7 +123,7 @@ fn tx_json(t: &Value) -> Value {
             None => all_known = false,
         }
         let sizes = witness_sizes(i);
-        json!({"txid": i["txid"], "vout": i["vout"], "value": value, "address": sp["address"], "type": sp["type"], "sequence": i["sequence"], "pq": is_pq(sp),
+        json!({"txid": i["txid"], "vout": i["vout"], "value": value, "address": sp["address"], "type": sp["type"], "sequence": i["sequence"], "pq": pq_input(i).is_some(), "pqBy": pq_input(i),
                "witness": sizes.len(), "witnessSizes": sizes, "witnessBytes": sizes.iter().sum::<usize>(), "script": i["scriptSig"]["hex"]})
     }).collect()).unwrap_or_default();
     let is_coinbase = t["vin"].get(0).map_or(false, |i| i.get("coinbase").is_some());
@@ -348,6 +362,12 @@ impl Chain {
         Ok(json!(self.store_call(move |s| s.address_utxos(&a, UTXO_LIMIT)).await?))
     }
 
+    /// PQ activity of the newest blocks, `{height: [outputs, spends]}`, for the marks on the blocks strip.
+    pub async fn pq_blocks(&self, from: u32) -> Value {
+        let rows = self.store_call(move |s| s.pq_blocks(from)).await.unwrap_or_default();
+        Value::Object(rows.into_iter().map(|(h, o, sp)| (h.to_string(), json!([o, sp]))).collect())
+    }
+
     /// What a search term is: a block (height or hash), a transaction, an address, or nothing the explorer knows.
     pub async fn search(&self, q: &str) -> Res<Value> {
         let q = q.trim();
@@ -519,6 +539,19 @@ mod tests {
         assert_eq!(v["inputs"][0]["witnessSizes"], json!([7856, 32]));
         // an ordinary transaction carries no PQ summary
         assert!(tx_json(&tx_pay())["pq"].is_null());
+    }
+
+    #[test]
+    fn a_pq_spend_is_recognized_by_its_script_or_by_the_shape_of_its_witness() {
+        let sig = "ab".repeat(7856);
+        let key = "cd".repeat(32);
+        let pq_script = json!({"type": "witness_unknown", "hex": format!("5228{}", "00".repeat(40))});
+        let by_script = json!({"prevout": {"scriptPubKey": pq_script}, "txinwitness": ["aa"]});
+        let by_shape = json!({"txinwitness": [sig.clone(), key.clone()]});
+        let plain = json!({"prevout": {"scriptPubKey": {"type": "witness_v0_keyhash"}}, "txinwitness": [sig, "cd"]});
+        assert_eq!((pq_input(&by_script), pq_input(&by_shape), pq_input(&plain)), (Some("script"), Some("signature"), None));
+        let t = json!({"vin": [by_script, by_shape, plain], "vout": []});
+        assert_eq!(pq_counts(&t), (0, 2, 7856 + 32 + 1));
     }
 
     #[tokio::test]

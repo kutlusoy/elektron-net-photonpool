@@ -200,6 +200,14 @@ impl Store {
         Ok(rows)
     }
 
+    /// Blocks from `from` up that hold PQ outputs or spends: (height, outputs, spends).
+    pub fn pq_blocks(&self, from: u32) -> Result<Vec<(u32, i64, i64)>> {
+        let db = self.db.lock().unwrap();
+        let mut q = db.prepare_cached("SELECT height, pq_out, pq_spends FROM blocks WHERE height >= ? AND pq_out + pq_spends > 0 ORDER BY height")?;
+        let rows = q.query_map([from], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<std::result::Result<_, _>>()?;
+        Ok(rows)
+    }
+
     pub fn size_bytes(&self) -> Result<i64> {
         Ok(self.db.lock().unwrap().query_row("SELECT page_count * page_size FROM pragma_page_count, pragma_page_size", [], |r| r.get(0))?)
     }
