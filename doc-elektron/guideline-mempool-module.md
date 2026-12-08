@@ -342,7 +342,7 @@ Limits and consequences:
 
 ## 9. Phases
 
-Status of 2a: the dashboard with the blocks strip and the projector, the block page, the transaction page, the search, `/blocks`, the SQLite store with the block history and the backfill of the retained window are built. The address index and address page (planned for 2c) are built as well. Still open in 2a: the theme and unit switch. Of 2b the mining page, the graphs and the history survive-a-restart store are built; the registry names on blocks and in the miner ranking, chain tips and replaced blocks are built; pool pages, the difficulty and halving page and chain tips are open.
+Status of 2a: the dashboard with the blocks strip and the projector, the block page, the transaction page, the search, `/blocks`, the SQLite store with the block history and the backfill of the retained window are built. The address index and address page (planned for 2c) are built as well. The theme, amount unit (ELEK or lepton) and time zone (UTC or local) switch is built too (`ui/prefs.js`, kept in localStorage). Of 2b the mining page, the graphs and the history survive-a-restart store are built; the registry names on blocks and in the miner ranking, chain tips and replaced blocks are built; pool pages, the difficulty and halving page and chain tips are open.
 
 | Phase | Content | Exit criterion |
 |---|---|---|

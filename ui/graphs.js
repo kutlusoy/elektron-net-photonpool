@@ -8,7 +8,7 @@ const BLOCK_CAP = 4_000_000;
 // ---------- line chart on a canvas, colors from the theme ----------
 const Plot = (() => {
   const css = (n) => getComputedStyle(document.body).getPropertyValue(n).trim() || '#0ff';
-  const clock = (t, span) => { const d = new Date(t * 1000).toISOString(); return span <= 2 * 86400 ? d.slice(11, 16) : d.slice(5, 10); };
+  const clock = (t, span) => { const d = dparts(t); return span <= 2 * 86400 ? `${d[3]}:${d[4]}` : `${d[1]}-${d[2]}`; };
 
   function mount(canvas, tip, opt) {
     let pts = [], hover = -1, geo = null;
@@ -67,7 +67,7 @@ const Plot = (() => {
       pts.forEach((p, i) => { if (Math.abs(geo.X(p.t) - x) < Math.abs(geo.X(pts[best].t) - x)) best = i; });
       return best;
     }
-    const show = (i) => { hover = i; tip.textContent = i >= 0 ? `${opt.fmt(pts[i].v)} | ${new Date(pts[i].t * 1000).toISOString().replace('T', ' ').slice(0, 16)} UTC` : ''; draw(); };
+    const show = (i) => { hover = i; tip.textContent = i >= 0 ? `${opt.fmt(pts[i].v)} | ${fmtStamp(pts[i].t)}` : ''; draw(); };
     canvas.addEventListener('pointermove', (e) => show(at(e)));
     canvas.addEventListener('pointerleave', () => show(-1));
     canvas.addEventListener('click', (e) => show(at(e)));
@@ -83,7 +83,7 @@ const FMT = {
   diff: (v) => (v < 1 ? v.toPrecision(2) : fmtDiff(v)),
   sec: (v) => (v >= 90 ? (v / 60).toFixed(1) + ' min' : v.toFixed(v < 10 ? 2 : 0) + ' s'),
   pct: (v) => v.toFixed(v < 1 ? 3 : v < 10 ? 1 : 0) + '%',
-  elek: (v) => (v < 100000 ? Math.round(v) + ' lepton' : coins(Math.round(v)) + ' ELEK'),
+  elek: (v) => (v < 100000 ? Math.round(v) + ' lepton' : amt(Math.round(v)) + ' ' + unitName()),
   int: (v) => (v < 10 ? v.toFixed(1) : num(v)),
   bytes: (v) => unit(v, ['B', 'kB', 'MB', 'GB'], 1024),
 };
@@ -210,7 +210,7 @@ Views.mining = (() => {
     const rows = d.miners.map((m, i) => {
       const name = m.kind === 'pool' ? `<span class="poolname">${esc(m.key)}</span> <em class="regtag">${esc(T('REGISTRY'))}</em>` : m.kind === 'unknown' ? span('dim', T('unknown')) : m.kind === 'address' ? `<a class="addr" href="/address/${esc(m.key)}">${esc(short(m.key, 10, 6))}</a>` : esc(m.key);
       const via = m.kind === 'tag' && m.address ? `<a class="addr dim" href="/address/${esc(m.address)}">${esc(short(m.address, 10, 6))}</a>` : '';
-      return `<tr><td data-label="#">${i + 1}</td><td data-label="${esc(T('miner'))}">${name} ${via}</td><td data-label="${esc(T('blocks'))}">${num(m.blocks)}</td><td data-label="${esc(T('share'))}" class="share">${meter(m.blocks / n, 12)} ${pct(m.blocks / n)}</td><td data-label="${esc(T('fees'))}">${coins(m.fees)}</td><td data-label="${esc(T('last block'))}"><a href="/block/${esc(m.lastHeight)}">${num(m.lastHeight)}</a></td></tr>`;
+      return `<tr><td data-label="#">${i + 1}</td><td data-label="${esc(T('miner'))}">${name} ${via}</td><td data-label="${esc(T('blocks'))}">${num(m.blocks)}</td><td data-label="${esc(T('share'))}" class="share">${meter(m.blocks / n, 12)} ${pct(m.blocks / n)}</td><td data-label="${esc(T('fees'))}">${amt(m.fees)}</td><td data-label="${esc(T('last block'))}"><a href="/block/${esc(m.lastHeight)}">${num(m.lastHeight)}</a></td></tr>`;
     }).join('');
     $('#m-miners').innerHTML = `<table class="xt"><thead><tr><th>#</th><th>${esc(T('miner'))}</th><th>${esc(T('blocks'))}</th><th>${esc(T('share'))}</th><th>${esc(T('fees'))}</th><th>${esc(T('last block'))}</th></tr></thead><tbody>${rows}</tbody></table>`;
     paint($('#m-miners'));
@@ -281,14 +281,14 @@ Views.difficulty = (() => {
       kv(T('remaining'), `${num(e.remainingBlocks)} ${T('blocks')}`), kv(T('adjustment'), eta(e.estTime)), kv(T('difficulty'), FMT.diff(d.difficulty), 'hl'), kv(T('epoch started'), `${esc(T('block'))} ${num(e.startHeight)}`),
     ].join('')}</div></section>
     <section class="xb" aria-label="${esc(T('Halving'))}"><h2><span>${esc(T('HALVING'))}</span><em>${esc(T('era'))} ${num(era)}</em></h2><div>${meter((h.interval - h.remainingBlocks) / h.interval, 24)}${[
-      kv(T('subsidy now'), coins(h.subsidy) + ' ELEK', 'hl'), kv(T('after halving'), coins(h.nextSubsidy) + ' ELEK'), kv(T('at block'), num(h.nextHeight)),
+      kv(T('subsidy now'), amt(h.subsidy) + ' ' + unitName(), 'hl'), kv(T('after halving'), amt(h.nextSubsidy) + ' ' + unitName()), kv(T('at block'), num(h.nextHeight)),
       kv(T('remaining'), `${num(h.remainingBlocks)} ${T('blocks')}`), kv(T('date'), eta(h.estTime)),
     ].join('')}</div></section>
     <section class="xb" aria-label="${esc(T('Supply'))}"><h2><span>${esc(T('SUPPLY'))}</span><em>${esc(T('from the subsidy schedule'))}</em></h2><div>${meter(h.issued / h.maxSupply, 24)}${[
-      kv(T('issued'), `<span class="hl">${coins(h.issued)} ELEK</span>`), kv(T('share of the maximum'), FMT.pct((h.issued / h.maxSupply) * 100)), kv(T('maximum'), coins(h.maxSupply) + ' ELEK'), kv(T('still to come'), coins(h.maxSupply - h.issued) + ' ELEK'),
+      kv(T('issued'), `<span class="hl">${amt(h.issued)} ${unitName()}</span>`), kv(T('share of the maximum'), FMT.pct((h.issued / h.maxSupply) * 100)), kv(T('maximum'), amt(h.maxSupply) + ' ' + unitName()), kv(T('still to come'), amt(h.maxSupply - h.issued) + ' ' + unitName()),
     ].join('')}<p class="dim">${esc(T('Fees, lost coins and unspendable outputs are not counted.'))}</p></div></section>`;
     $('#statusline').innerHTML = `<span>${esc(T('net'))} <b>${esc(i.network || '')}</b></span><span>${esc(T('difficulty'))} <b>${FMT.diff(d.difficulty)}</b></span><span>${esc(T('adjustment'))} <b>${sign(e.changePct)}</b></span>`;
-    $('#d-sched').innerHTML = `<table class="xt"><thead><tr>${['era', 'at block', 'subsidy', 'date'].map((c) => `<th>${esc(T(c))}</th>`).join('')}</tr></thead><tbody>${h.schedule.map((x) => `<tr><td data-label="${esc(T('era'))}">${num(x.era)}</td><td data-label="${esc(T('at block'))}">${num(x.height)}</td><td data-label="${esc(T('subsidy'))}">${coins(x.subsidy)} ELEK</td><td data-label="${esc(T('date'))}">${esc(stamp(x.estTime))}</td></tr>`).join('')}</tbody></table>`;
+    $('#d-sched').innerHTML = `<table class="xt"><thead><tr>${['era', 'at block', 'subsidy', 'date'].map((c) => `<th>${esc(T(c))}</th>`).join('')}</tr></thead><tbody>${h.schedule.map((x) => `<tr><td data-label="${esc(T('era'))}">${num(x.era)}</td><td data-label="${esc(T('at block'))}">${num(x.height)}</td><td data-label="${esc(T('subsidy'))}">${amt(x.subsidy)} ${unitName()}</td><td data-label="${esc(T('date'))}">${esc(stamp(x.estTime))}</td></tr>`).join('')}</tbody></table>`;
   }
 
   function history(list) {

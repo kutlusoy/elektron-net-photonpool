@@ -140,5 +140,9 @@ Mempool explorer, difficulty and halving page
 - New page `/difficulty` (menu DIFFICULTY): progress and forecast of the difficulty adjustment with the block time of the running epoch, the halving countdown with the next six halvings, the supply issued by the subsidy schedule against the maximum, a chart of the difficulty at each adjustment and the table of past adjustments (change and duration of each epoch) from the history store.
 - New API `GET /explorer/v1/difficulty/history`; `GET /explorer/v1/difficulty` gained `epoch.startTime`, `blockTime`, `targetBlockTime` and `halving.era`, `issued`, `maxSupply`, `schedule`.
 
+Mempool explorer, display settings
+- Three selects next to the language select: theme (the same themes as the terminal `theme` command), amount unit (ELEK or lepton) and time zone (UTC or the browser's). The choice is kept in this browser and redraws the current view. Amounts, dates, the clock and the chart labels follow it; the pool pages keep ELEK and UTC.
+- German label of the block subsidy is now "Reward".
+
 Known limits
 - No real ASIC hardware test yet (first one: Bitaxe, see `doc-elektron/guideline-release-and-bitaxe-test.md`), Stratum V2 not implemented, no mainnet-scale benchmark, Docker images not yet built in CI.

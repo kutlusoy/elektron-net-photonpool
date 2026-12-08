@@ -89,7 +89,7 @@ window.SPA = (() => {
   });
   addEventListener('popstate', () => show(location.pathname));
   document.addEventListener('DOMContentLoaded', () => {
-    setInterval(() => { const c = document.getElementById('clock'); if (c) c.textContent = new Date().toISOString().slice(11, 19) + ' UTC'; }, 500);
+    setInterval(() => { const c = document.getElementById('clock'); if (c) c.textContent = fmtClock(Math.floor(Date.now() / 1000)); }, 500);
     show(location.pathname, true);
   });
   return { go, reload: () => show(location.pathname, true) };

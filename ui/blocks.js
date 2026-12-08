@@ -3,7 +3,7 @@ window.Views = window.Views || {};
 'use strict';
 const { get, rate, vbytes, wbytes, dur, stamp, fillPct, hueOf, paint, kv, meter, tile } = window.Ex;
 const lnk = (href, text, cls) => `<a class="${cls || ''}" href="${esc(href)}">${esc(text)}</a>`;
-const elek = (l) => (l == null ? '-' : coins(l) + ' ELEK');
+const elek = (l) => (l == null ? '-' : amt(l) + ' ' + unitName());
 const copyBtn = (text) => `<button type="button" class="cp" data-copy="${esc(text)}" aria-label="${esc(T('copy to clipboard'))}">${esc(T('COPY'))}</button>`;
 const hashRow = (label, h, href) => `<div class="hrow"><span class="k">${esc(label)}</span><span class="hv">${href ? lnk(href, h) : esc(h)}</span>${copyBtn(h)}</div>`;
 const h2 = (title, sub, id) => `<h2><span>${esc(T(title))}</span>${sub ? `<em${id ? ` id="${id}"` : ''}>${esc(T(sub))}</em>` : id ? `<em id="${id}"></em>` : ''}</h2>`;
@@ -53,11 +53,11 @@ function inputLi(i) {
   if (i.coinbase) return `<li class="io cb"><span class="addr">COINBASE</span><span class="dim">${esc(T('newly generated coins'))}</span></li>`;
   const from = i.txid ? `<a class="from" href="/tx/${esc(i.txid)}">${esc(short(i.txid, 8, 4))}:${esc(i.vout)}</a>` : '';
   const wit = i.pq && i.witnessSizes ? `<span class="wit">${esc(T('witness'))} ${i.witnessSizes.map((n) => num(n) + ' B').join(' + ')}</span><span class="dim">${esc(i.pqBy === 'script' ? T('PQ by output script') : T('PQ by signature shape'))}</span>` : '';
-  return `<li class="io">${who(i)}<span class="v">${i.value == null ? span('dim', T('unknown')) : coins(i.value)}</span>${from}${wit}</li>`;
+  return `<li class="io">${who(i)}<span class="v">${i.value == null ? span('dim', T('unknown')) : amt(i.value)}</span>${from}${wit}</li>`;
 }
 function outputLi(o) {
   const st = o.spent === true ? `<em class="st sp">${esc(T('SPENT'))}</em>` : o.spent === false ? `<em class="st un">${esc(T('UNSPENT'))}</em>` : '';
-  return `<li class="io">${who(o)}<span class="v">${o.value == null ? '-' : coins(o.value)}</span>${st}</li>`;
+  return `<li class="io">${who(o)}<span class="v">${o.value == null ? '-' : amt(o.value)}</span>${st}</li>`;
 }
 const flow = (t, max) => `<div class="flow"><ul class="ins">${folded(t.inputs.map(inputLi), max, T('inputs'))}</ul><div class="arrow" aria-hidden="true">&rarr;</div><ul class="outs">${folded(t.outputs.map(outputLi), max, T('outputs'))}</ul></div>`;
 
@@ -66,8 +66,8 @@ function txCard(t, hint) {
   const chip = t.feeRate == null ? '' : `<span class="chip" data-h="${hueOf(t.feeRate)}">${rate(t.feeRate)} l/vB</span>`;
   const pq = t.pq ? pqTag() : '';
   const meta = t.coinbase
-    ? `<span>coinbase</span><span>${num(t.vsize)} vB</span><span>${coins(t.totalOut)} ELEK ${esc(T('out'))}</span>`
-    : `<span>${esc(T('fee'))} ${t.fee == null ? '-' : coins(t.fee)}</span><span>${num(t.vsize)} vB</span><span>${t.inputs.length} ${esc(T('in'))}, ${t.outputs.length} ${esc(T('out'))}</span><span>${coins(t.totalOut)} ELEK ${esc(T('out'))}</span>${t.pq && t.pq.witnessBytes ? `<span class="pqm">${esc(T('PQ witness'))} ${wbytes(t.pq.witnessBytes)}</span>` : ''}`;
+    ? `<span>coinbase</span><span>${num(t.vsize)} vB</span><span>${amt(t.totalOut)} ${unitName()} ${esc(T('out'))}</span>`
+    : `<span>${esc(T('fee'))} ${t.fee == null ? '-' : amt(t.fee)}</span><span>${num(t.vsize)} vB</span><span>${t.inputs.length} ${esc(T('in'))}, ${t.outputs.length} ${esc(T('out'))}</span><span>${amt(t.totalOut)} ${unitName()} ${esc(T('out'))}</span>${t.pq && t.pq.witnessBytes ? `<span class="pqm">${esc(T('PQ witness'))} ${wbytes(t.pq.witnessBytes)}</span>` : ''}`;
   return `<article class="txc"><header>${lnk(href, t.txid, 'txid')}${pq}${chip}</header><div class="meta">${meta}</div>${flow(t, 8)}</article>`;
 }
 
@@ -354,12 +354,12 @@ Views.address = (() => {
     ].join('')}</div></section>${isPq(a.address) ? `<section class="xb" aria-label="${esc(T('Post-quantum'))}">${h2('POST-QUANTUM', 'EIP-2')}<div><p>${esc(T('This is a post-quantum address (witness version 2). Spending from it needs an SLH-DSA signature of about 7.9 kB.'))}</p></div></section>` : ''}`;
   }
 
-  const signed = (v) => `<span class="${v < 0 ? 'err' : v > 0 ? 'ok' : 'dim'}">${v > 0 ? '+' : v < 0 ? '-' : ''}${esc(coins(Math.abs(v)))}</span>`;
+  const signed = (v) => `<span class="${v < 0 ? 'err' : v > 0 ? 'ok' : 'dim'}">${v > 0 ? '+' : v < 0 ? '-' : ''}${esc(amt(Math.abs(v)))}</span>`;
   function pendingBox(p) {
     const sec = $('#a-pend');
     sec.hidden = !p || !p.count;
     if (!p || !p.count) return;
-    $('#a-pcount').textContent = num(p.count) + ' | ' + T('change') + ' ' + (p.delta > 0 ? '+' : p.delta < 0 ? '-' : '') + coins(Math.abs(p.delta));
+    $('#a-pcount').textContent = num(p.count) + ' | ' + T('change') + ' ' + (p.delta > 0 ? '+' : p.delta < 0 ? '-' : '') + amt(Math.abs(p.delta));
     const rows = p.txs.map((t) => `<tr><td data-label="txid"><a href="/tx/${esc(t.txid)}">${esc(short(t.txid, 10, 8))}</a>${t.rbf ? ` <em class="regtag" title="${esc(T('replaceable (RBF)'))}">RBF</em>` : ''}</td><td data-label="${esc(T('first seen'))}">${t.time ? esc(T('{t} ago', { t: ago(t.time) })) : '-'}</td><td data-label="${esc(T('fee rate'))}">${esc(rate(t.rate))} l/vB</td><td data-label="${esc(T('change'))}">${signed(t.delta)}</td></tr>`).join('');
     $('#a-ptxs').innerHTML = `<table class="xt"><thead><tr><th>txid</th><th>${esc(T('first seen'))}</th><th>${esc(T('fee rate'))}</th><th>${esc(T('change'))}</th></tr></thead><tbody>${rows}</tbody></table>` +
       (p.complete ? '' : `<p class="warn">${esc(T('The explorer is still reading the mempool ({a} of {b} transactions), more may follow.', { a: num(p.tracked), b: num(p.total) }))}</p>`);
@@ -372,7 +372,7 @@ Views.address = (() => {
     btn.disabled = true;
     try {
       const p = await get(`/address/${encodeURIComponent(addr)}/txs` + (last ? `?after=${last.height}:${last.pos}` : ''));
-      const rows = p.txs.map((t) => `<tr><td data-label="txid"><a href="/tx/${esc(t.txid)}">${esc(short(t.txid, 10, 8))}</a></td><td data-label="${esc(T('block'))}"><a href="/block/${esc(t.height)}">${num(t.height)}</a></td><td data-label="${esc(T('time'))}">${t.time ? esc(stamp(t.time)) : '-'}</td><td data-label="${esc(T('change'))}" class="${t.delta < 0 ? 'neg' : 'pos'}">${t.delta > 0 ? '+' : ''}${coins(t.delta)}</td></tr>`).join('');
+      const rows = p.txs.map((t) => `<tr><td data-label="txid"><a href="/tx/${esc(t.txid)}">${esc(short(t.txid, 10, 8))}</a></td><td data-label="${esc(T('block'))}"><a href="/block/${esc(t.height)}">${num(t.height)}</a></td><td data-label="${esc(T('time'))}">${t.time ? esc(stamp(t.time)) : '-'}</td><td data-label="${esc(T('change'))}" class="${t.delta < 0 ? 'neg' : 'pos'}">${t.delta > 0 ? '+' : ''}${amt(t.delta)}</td></tr>`).join('');
       if (!last) $('#a-txs').innerHTML = `<table class="xt"><thead><tr><th>txid</th><th>${esc(T('block'))}</th><th>${esc(T('time'))}</th><th>${esc(T('change'))}</th></tr></thead><tbody id="a-rows"></tbody></table>`;
       $('#a-rows').insertAdjacentHTML('beforeend', rows);
       if (p.txs.length) last = p.txs[p.txs.length - 1];
@@ -386,9 +386,9 @@ Views.address = (() => {
   }
 
   const VERDICT = {
-    match: ['ok', 'The index and the node agree: {b} ELEK in {n} unspent outputs.'],
-    older: ['ok', 'The node holds {d} ELEK more than the index. That is expected when the address has unspent outputs older than the blocks the index covers.'],
-    mismatch: ['err', 'The index holds {d} ELEK more than the node reports. The index may have missed a spend; this should not happen.'],
+    match: ['ok', 'The index and the node agree: {b} {u} in {n} unspent outputs.'],
+    older: ['ok', 'The node holds {d} {u} more than the index. That is expected when the address has unspent outputs older than the blocks the index covers.'],
+    mismatch: ['err', 'The index holds {d} {u} more than the node reports. The index may have missed a spend; this should not happen.'],
     indexing: ['warn', 'The index is still being built, so the figures cannot be compared yet.'],
     behind: ['warn', 'The chain moved while checking. Check again in a moment.'],
   };
@@ -402,7 +402,7 @@ Views.address = (() => {
       const r = await get(`/address/${encodeURIComponent(addr)}/check`);
       const [cls, text] = VERDICT[r.verdict] || ['warn', r.verdict];
       out.className = cls;
-      out.textContent = T(text, { b: coins(r.node.balance), n: num(r.node.nUtxo), d: coins(Math.abs(r.difference)) }) + ' (' + T('node') + ': ' + coins(r.node.balance) + ', ' + T('index') + ': ' + coins(r.index.balance) + ')';
+      out.textContent = T(text, { b: amt(r.node.balance), n: num(r.node.nUtxo), d: amt(Math.abs(r.difference)), u: unitName() }) + ' (' + T('node') + ': ' + amt(r.node.balance) + ', ' + T('index') + ': ' + amt(r.index.balance) + ')';
     } catch (e) {
       out.className = 'err';
       out.textContent = T('the check failed') + ' (' + e.message + ')';
@@ -414,7 +414,7 @@ Views.address = (() => {
     try {
       const u = await get(`/address/${encodeURIComponent(addr)}/utxos`);
       $('#a-usec').hidden = !u.length;
-      $('#a-utxos').innerHTML = `<table class="xt"><thead><tr><th>${esc(T('output'))}</th><th>${esc(T('block'))}</th><th>${esc(T('value'))}</th></tr></thead><tbody>${u.map((o) => `<tr><td data-label="${esc(T('output'))}"><a href="/tx/${esc(o.txid)}">${esc(short(o.txid, 10, 8))}:${esc(o.n)}</a></td><td data-label="${esc(T('block'))}"><a href="/block/${esc(o.height)}">${num(o.height)}</a></td><td data-label="${esc(T('value'))}">${coins(o.value)}</td></tr>`).join('')}</tbody></table>`;
+      $('#a-utxos').innerHTML = `<table class="xt"><thead><tr><th>${esc(T('output'))}</th><th>${esc(T('block'))}</th><th>${esc(T('value'))}</th></tr></thead><tbody>${u.map((o) => `<tr><td data-label="${esc(T('output'))}"><a href="/tx/${esc(o.txid)}">${esc(short(o.txid, 10, 8))}:${esc(o.n)}</a></td><td data-label="${esc(T('block'))}"><a href="/block/${esc(o.height)}">${num(o.height)}</a></td><td data-label="${esc(T('value'))}">${amt(o.value)}</td></tr>`).join('')}</tbody></table>`;
     } catch (_) { /* the list is optional */ }
   }
 
@@ -426,7 +426,7 @@ Views.address = (() => {
       const changed = !first && lastN != null && a.nTx !== lastN;
       lastN = a.nTx;
       $('#a-chk').hidden = false;
-      $('#statusline').innerHTML = `<span>${esc(T('net'))} <b>${esc((Modules.info || {}).network || '')}</b></span><span>${esc(T('balance'))} <b>${coins(a.balance)}</b></span><span>${esc(T('transactions'))} <b>${num(a.nTx)}</b></span>`;
+      $('#statusline').innerHTML = `<span>${esc(T('net'))} <b>${esc((Modules.info || {}).network || '')}</b></span><span>${esc(T('balance'))} <b>${amt(a.balance)}</b></span><span>${esc(T('transactions'))} <b>${num(a.nTx)}</b></span>`;
       if (first) { more(); utxos(); }
       else if (changed || (a.index && !a.index.complete)) { shown = 0; last = null; more(); utxos(); }
     } catch (e) {
@@ -475,7 +475,7 @@ Views.rbf = (() => {
           <td data-label="${esc(T('new tx'))}">${lnk('/tx/' + r.by, short(r.by, 10, 8))}</td>
           <td data-label="${esc(T('old fee rate'))}">${frate(r.fee, r.vsize)} l/vB</td>
           <td data-label="${esc(T('new fee rate'))}"><span class="hl">${frate(r.byFee, r.byVsize)} l/vB</span></td>
-          <td data-label="${esc(T('fee gain'))}">+${coins(Math.max(0, (r.byFee || 0) - (r.fee || 0)))}</td>
+          <td data-label="${esc(T('fee gain'))}">+${amt(Math.max(0, (r.byFee || 0) - (r.fee || 0)))}</td>
           <td data-label="${esc(T('signalled RBF'))}">${r.signalled ? esc(T('yes')) : `<em class="regtag" title="${esc(T('replaced under full RBF'))}">FULL RBF</em>`}</td></tr>`).join('')}</tbody></table>`
         : `<p class="dim">${esc(T('no replaced transactions recorded yet'))}</p>`;
     } catch (e) { $('#r-body').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
@@ -508,7 +508,7 @@ Views.blocks = (() => {
 
   function render() {
     const rows = list.map((b) => {
-      const cells = [num(b.height), T('{t} ago', { t: ago(b.time) }), stamp(b.time), num(b.nTx), wbytes(b.size), pct(b.fill), coins(b.totalFees), rate(b.medianFee) + ' l/vB', `${rate(b.feeRange[0])} - ${rate(b.feeRange[1])}`, coins(b.subsidy + b.totalFees)];
+      const cells = [num(b.height), T('{t} ago', { t: ago(b.time) }), stamp(b.time), num(b.nTx), wbytes(b.size), pct(b.fill), amt(b.totalFees), rate(b.medianFee) + ' l/vB', `${rate(b.feeRange[0])} - ${rate(b.feeRange[1])}`, amt(b.subsidy + b.totalFees)];
       return `<tr>${cells.map((c, n) => `<td data-label="${esc(T(cols[n]))}">${n === 0 ? `<a href="/block/${esc(b.hash)}">${esc(c)}</a>` : esc(c)}</td>`).join('')}</tr>`;
     }).join('');
     $('#l-body').innerHTML = `<table class="xt"><thead><tr>${cols.map((c) => `<th>${esc(T(c))}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
@@ -580,7 +580,7 @@ Views.mblock = (() => {
       <div class="big">${[[T('transactions'), num(data.nTx)], [T('weight'), num(data.weight) + ' WU'], [T('fill'), pct(fill)], [T('median fee'), rate(data.medianFee) + ' l/vB']].map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>`;
     const top = data.cells.slice(0, 50).map((c) => {
       const r = (c[2] * 4) / Math.max(1, c[1]);
-      return `<tr><td data-label="txid"><a href="/tx/${esc(c[0])}">${esc(short(c[0], 10, 8))}</a></td><td data-label="${esc(T('vsize'))}">${num(Math.ceil(c[1] / 4))} vB</td><td data-label="${esc(T('fee'))}">${coins(c[2])}</td><td data-label="${esc(T('fee rate'))}"><span class="chip" data-h="${hueOf(r)}">${rate(r)} l/vB</span></td></tr>`;
+      return `<tr><td data-label="txid"><a href="/tx/${esc(c[0])}">${esc(short(c[0], 10, 8))}</a></td><td data-label="${esc(T('vsize'))}">${num(Math.ceil(c[1] / 4))} vB</td><td data-label="${esc(T('fee'))}">${amt(c[2])}</td><td data-label="${esc(T('fee rate'))}"><span class="chip" data-h="${hueOf(r)}">${rate(r)} l/vB</span></td></tr>`;
     }).join('');
     $('#m-list').innerHTML = `<table class="xt"><thead><tr><th>txid</th><th>${esc(T('vsize'))}</th><th>${esc(T('fee'))}</th><th>${esc(T('fee rate'))}</th></tr></thead><tbody>${top}</tbody></table>`;
     paint($('#m-list'));
@@ -608,7 +608,7 @@ Views.mblock = (() => {
     Ex.bindSearch(root);
     const c = $('#m-tm');
     const at = (e) => { const b = c.getBoundingClientRect(); return Treemap.hit(rects, e.clientX - b.left, e.clientY - b.top); };
-    const tipFor = (r) => `<a href="/tx/${esc(r.it.id)}">${esc(short(r.it.id, 10, 6))}</a> | ${rate(r.it.rate)} l/vB | ${num(Math.ceil(r.it.a / 4))} vB | ${coins(r.it.fee)} ELEK`;
+    const tipFor = (r) => `<a href="/tx/${esc(r.it.id)}">${esc(short(r.it.id, 10, 6))}</a> | ${rate(r.it.rate)} l/vB | ${num(Math.ceil(r.it.a / 4))} vB | ${amt(r.it.fee)} ${unitName()}`;
     c.addEventListener('pointermove', (e) => { const r = at(e); if (r && e.pointerType === 'mouse') $('#m-tip').innerHTML = tipFor(r); });
     c.addEventListener('click', (e) => { const r = at(e); if (r) $('#m-tip').innerHTML = tipFor(r); });
     if (window.ResizeObserver) { ro = new ResizeObserver(draw); ro.observe(c.parentElement); }

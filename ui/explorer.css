@@ -150,7 +150,7 @@ button.tile { font: inherit; color: inherit; text-align: left; cursor: pointer; 
 .tank { height: 46px; }
 .xs { padding: 6px 0; }
 .strip { padding: 4px 12px 8px; }
-#lang { background: transparent; color: var(--c1); border: 1px solid var(--line); font: inherit; min-height: 24px; }
+#lang, #theme, #unit, #tz { background: transparent; color: var(--c1); border: 1px solid var(--line); font: inherit; min-height: 24px; }
 .xtabs, .subtabs { display: flex; gap: 6px; }
 .xtabs button, .subtabs button, .bctl button { min-height: 36px; padding: 2px 12px; color: var(--dim); background: transparent; border: 1px solid var(--line); font: inherit; letter-spacing: .08em; cursor: pointer; }
 .xtabs button.on, .subtabs button.on, .bctl button:hover { color: var(--c1); border-color: var(--c1); background: color-mix(in srgb, var(--c1) 14%, transparent); }

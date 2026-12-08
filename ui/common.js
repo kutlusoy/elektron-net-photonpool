@@ -53,6 +53,23 @@ const hex = (r, n) => Array.from({ length: n }, () => '0123456789abcdef'[Math.fl
 
 const LEPTON = 1e8;
 const coins = (l) => (l / LEPTON).toFixed(8);
+// Display preferences of the explorer, kept in this browser: the amount unit (ELEK or lepton) and the time zone of dates (UTC or the browser's).
+const Prefs = (() => {
+  const read = (k, ok, d) => { try { const v = localStorage.getItem('photon-' + k); return ok.includes(v) ? v : d; } catch (_) { return d; } };
+  const p = { unit: read('unit', ['elek', 'lepton'], 'elek'), time: read('time', ['utc', 'local'], 'utc') };
+  p.set = (k, v) => { p[k] = v; try { localStorage.setItem('photon-' + k, v); } catch (_) { /* storage unavailable */ } };
+  return p;
+})();
+const amt = (l) => (Prefs.unit === 'lepton' ? num(l) : coins(l));
+const unitName = () => (Prefs.unit === 'lepton' ? 'lepton' : 'ELEK');
+// date and time parts of a Unix time in the chosen zone
+const dparts = (t) => {
+  const d = new Date(t * 1000), l = Prefs.time === 'local', z = (n) => String(n).padStart(2, '0');
+  return l ? [d.getFullYear(), z(d.getMonth() + 1), z(d.getDate()), z(d.getHours()), z(d.getMinutes()), z(d.getSeconds())] : [d.getUTCFullYear(), z(d.getUTCMonth() + 1), z(d.getUTCDate()), z(d.getUTCHours()), z(d.getUTCMinutes()), z(d.getUTCSeconds())];
+};
+const zoneName = () => (Prefs.time === 'local' ? (new Date().toLocaleTimeString('en-US', { timeZoneName: 'short' }).split(' ').pop() || 'local') : 'UTC');
+const fmtStamp = (t) => { const [y, m, d, h, i] = dparts(t); return `${y}-${m}-${d} ${h}:${i} ${zoneName()}`; };
+const fmtClock = (t) => { const x = dparts(t); return `${x[3]}:${x[4]}:${x[5]} ${zoneName()}`; };
 const leptons = (l) => Math.round(l).toLocaleString('en-US');
 const maskAddr = (a) => (a.length > 14 ? a.slice(0, 6) + '..' + a.slice(-4) : a);
 const ago = (t) => { const a = Math.max(0, Date.now() / 1000 - t); return a < 90 ? Math.floor(a) + 's' : a < 3600 ? Math.floor(a / 60) + 'm' : a < 172800 ? (a / 3600).toFixed(1) + 'h' : Math.floor(a / 86400) + 'd'; };

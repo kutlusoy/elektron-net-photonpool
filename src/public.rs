@@ -175,6 +175,7 @@ const ASSETS: &[(&str, &str, &str)] = &[
     ("/graphs.js", "graphs.js", "text/javascript; charset=utf-8"),
     ("/treemap.js", "treemap.js", "text/javascript; charset=utf-8"),
     ("/i18n.js", "i18n.js", "text/javascript; charset=utf-8"),
+    ("/prefs.js", "prefs.js", "text/javascript; charset=utf-8"),
     ("/lang/de.js", "lang/de.js", "text/javascript; charset=utf-8"),
     ("/llms.txt", "llms.txt", "text/plain; charset=utf-8"),
     ("/robots.txt", "robots.txt", "text/plain; charset=utf-8"),
