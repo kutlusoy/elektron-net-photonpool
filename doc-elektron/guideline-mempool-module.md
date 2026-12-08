@@ -121,6 +121,7 @@ Namespace `/explorer/v1/`, JSON, mounted on the public listener and on the opera
 | `GET /explorer/v1/info` | `{modules: ["pool","explorer"], network, tip{height,hash,time}, pruneDepth, retentionFromHeight}` for the UI to decide which views to offer |
 | `GET /explorer/v1/mempool` | `{count, vsize, totalFees, histogram[]}` |
 | `GET /explorer/v1/mempool/blocks` | projected blocks |
+| `GET /explorer/v1/mempool/blocks/:n` | the transactions of projected block `n` as `[txid, weight, fee]` by fee rate (at most 3,000, the heaviest if more) for the treemap |
 | `GET /explorer/v1/fees` | recommended fee rates |
 | `GET /explorer/v1/blocks?start=h&limit=n` | recent blocks (clamped to the retention window) |
 | `GET /explorer/v1/block/:hash` and `/block-height/:h` | block header data and txids (paged) |
@@ -133,7 +134,6 @@ Planned endpoints (phases 2 to 4), all `GET` unless noted, paged lists use `?aft
 
 | Endpoint | Content |
 |---|---|
-| `/explorer/v1/mempool/blocks` | projected blocks |
 | `/explorer/v1/mempool/recent` | latest transactions entering the mempool |
 | `/explorer/v1/blocks`, `/block/:hash`, `/block-height/:h`, `/block/:hash/txs`, `/block/:hash/audit`, `/block/:hash/attestation` | recent blocks, one block, its transactions, expected versus actual content, its UTXO attestation |
 | `/explorer/v1/tx/:txid`, `/tx/:txid/status`, `/tx/:txid/cpfp`, `/tx/:txid/rbf`, `/tx/:txid/raw` | transaction with prevouts, confirmation state, CPFP package, replacement history, hex |
@@ -167,6 +167,9 @@ The page paths of section 5.2 and the scripts of the explorer views are added to
 - **Real URLs:** every page has its own path and works as a deep link and with the browser back button (History API in `spa.js`). The server answers all view paths with the shell (explicit list in `src/public.rs`).
 - **Units and format:** ELEK with the choice ELEK, mELEK, bit, lepton (as in `elektron-net-mobile`), thousands separator and UTC or local time switchable, addresses `be1...`.
 
+- **Cockpit:** from 900 px the dashboard fits one screen without page scrolling: search, status strip, blocks strip, then three panes side by side (mempool with fee histogram, the projected block as a treemap, network with the tabs fees, difficulty, halving and chain). A pane that holds more than fits scrolls inside itself. Below 900 px one pane is shown at a time, chosen by the tabs MEMPOOL, BLOCK and INFO. The latest blocks have their own page `/blocks`, so the dashboard carries no long table.
+- **Treemap:** a projected block is drawn on a canvas (`treemap.js`) as a squarified treemap: the area is the weight, the color the fee rate (same hue scale as the tiles) and a white outline marks transactions of 8,000 WU or more, which is the size class of a post-quantum payment (about 8,500 WU). Hover or tap shows the transaction; `/mempool-block/:n` draws the same treemap large with the 50 highest fee rates below it.
+- **Languages:** the UI translates at runtime (`i18n.js`). The English text is the key, `T('text {n}', {n})` interpolates, a missing entry falls back to English. A language is one file `ui/lang/<code>.js` calling `I18n.add(code, name, map)` and one `ASSETS` entry; the selector in the title bar appears as soon as more than English is loaded, the choice is kept in `localStorage`, the first visit follows the browser language. Shipped: English, German. The 39 locales of the `elektron-net-mempool` fork (Angular `.xlf`) can seed the shared terms later.
 - **Blocks strip:** the dashboard opens with a cyberpunk strip: projected blocks on the left (the next block closest to the tip), a glowing tip column in the middle with the height and a ring for the time since the last block, confirmed blocks on the right. Each block is a tile with angled corners and a tank whose segmented fill level shows the weight against the block limit. The neon hue follows the median fee rate (cyan for cheap, violet and magenta, red for expensive). The difficulty epoch and the halving show as segmented progress meters. Values reach the DOM through data attributes and the CSSOM because the CSP forbids style attributes.
 
 ### 5.2 Navigation and routes
@@ -181,7 +184,7 @@ Title bar: logo and name, MEMPOOL, BLOCKS, MINING, GRAPHS, TOOLS (menu), POOL (o
 | `/address/:addr` | address |
 | `/mining`, `/mining/pool/:id`, `/mining/pools` | mining dashboard, pool page, pool ranking |
 | `/graphs`, `/graphs/:name` | graph overview and one graph |
-| `/mempool/block/:index` | one projected block |
+| `/mempool-block/:index` | one projected block (the path mempool.space uses) |
 | `/rbf` | replacements |
 | `/difficulty` | difficulty and halving |
 | `/tools/broadcast`, `/tools/calculator`, `/tools/clock` | broadcast (if enabled), fee and unit calculator, block clock |
@@ -224,6 +227,7 @@ Status (mempool with position in the projected blocks and estimated time, confir
 - **Networks:** `[pool] network` accepts mainnet, testnet, testnet4 and regtest, and the explorer follows the node on that network. The prune depth is taken per network from the node's chainparams (mainnet and testnet4 197,280, testnet 300, regtest 100). Test networks allow minimum difficulty blocks, so the difficulty forecast carries a warning there.
 - **Pruning:** every page that needs old data shows the retained window and the store's own history start. Outside both, the page says "pruned" with the reason instead of an error.
 - **Attestation:** each block carries the UTXO set commitment (MuHash from height 137,000). The explorer shows it, and checkpoint snapshots (every 197,280 blocks) are marked.
+- **Post-quantum (EIP-2 DOA-PQ):** a PQ output is witness version 2 with a 40-byte program (script `5228` plus 80 hex characters, reported by the node as `witness_unknown`). The explorer marks such outputs and the spends of them with a PQ badge, shows the witness item sizes (SLH-DSA-SHA2-128s: 32 B public key, 7,856 B signature) and sums the PQ outputs, spends and witness bytes per transaction and per block. Big witnesses are shown folded. Before activation (`[explorer] pq_activation_height`, default -1 = not scheduled, confirmation depth 6) a PQ spend is flagged `pq-spend-before-activation` because the node policy refuses it in the mempool; a miner can still mine it. After activation the flag is not set. `/explorer/v1/info` reports `pq: {activationHeight, confirmations, active}`.
 - **Chain facts:** halving every 2,102,400 blocks, difficulty epoch 2016 blocks (1.4 days), address prefix `be`, units ELEK and lepton, coin type 1370 for wallet links.
 - **Ecosystem links:** `elektron-net-mobile` (explorer links and fee fallback, section 4.2), the pool registry, the Photon pool in `both` mode, the faucet where it exists.
 
@@ -264,6 +268,8 @@ poll_ms = 1000
 histogram_secs = 10
 # Options: whole number >= 1. Default 2.
 rpc_max_concurrent = 2
+# Options: block height, -1 = not scheduled. Default -1. The height at which witness v2 spends become standard.
+pq_activation_height = -1
 ```
 
 Planned for later phases, added when the feature exists: `db_path` (default `explorer.db`), `projected_blocks` (default 8), `recent_blocks` (default 30), `index_addresses` (default true, section 8), `backfill_blocks_per_min` (default 600), `broadcast` (default false) and `broadcast_rate_per_min`, `price_sources` (default empty), `compat_api` (default false).
