@@ -10,7 +10,7 @@
 
 ## 1. What the stack is
 
-`stack/` is a self-contained Docker setup of this repository: the Elektron Net node, the pool daemon `photond` and Caddy for HTTPS. It does not depend on any other repository of the project except the node source that is built into the node image. `./install.sh` generates all configuration, sets up the wallet and starts everything.
+`stack/` is a self-contained Docker setup of this repository: the Elektron Net node, the daemon `photond` (mining pool, mempool explorer, or both, see `SERVICE`) and Caddy for HTTPS. It does not depend on any other repository of the project except the node source that is built into the node image. `./install.sh` generates all configuration, sets up the wallet and starts everything.
 
 The repository root additionally has a smaller `docker-compose.yml` for a manual setup without the installer.
 
@@ -27,9 +27,9 @@ The repository root additionally has a smaller `docker-compose.yml` for a manual
 
 1. Reads and validates `stack.conf`. Every value that ends up in a generated file is checked (numbers, booleans, host name, URLs, wallet name).
 2. Generates a wallet passphrase, or reuses the one of a previous run. A rerun never rotates secrets.
-3. Writes the node configuration (wallet enabled, RPC reachable only inside the Docker network, no RPC password) and `photond.toml` (RPC through the node's cookie file, wallet addresses provisioned from the pool wallet, public page behind Caddy).
+3. Writes the node configuration (wallet enabled, or disabled for `SERVICE=mempool`; RPC reachable only inside the Docker network, no RPC password) and `photond.toml` (`[service] mode` from `SERVICE`; for `mempool` only `[node]`, `[pool] network`, `[public]` and `[api]`) (RPC through the node's cookie file, wallet addresses provisioned from the pool wallet, public page behind Caddy).
 4. Builds the images (the node is compiled from `ELEKTRON_REPO` at `ELEKTRON_REF`) and starts the node.
-5. Waits for the node's RPC, creates the wallet if missing, encrypts it with the passphrase and exports the private descriptors once to `data/backup/` (chmod 600).
+5. Waits for the node's RPC. For `pool` and `both`: creates the wallet if missing, encrypts it with the passphrase and exports the private descriptors once to `data/backup/` (chmod 600). For `mempool` there is no wallet step and `photond.env` stays empty.
 6. Starts `photond` (and Caddy when `DOMAIN` is set). `photond` waits for the node to finish syncing and then provisions its payout addresses.
 7. Optionally opens the ports with ufw (`FIREWALL=true`) and writes `CREDENTIALS.txt`.
 
@@ -37,7 +37,7 @@ The repository root additionally has a smaller `docker-compose.yml` for a manual
 
 ## 4. Settings
 
-See `stack.conf.example`. The pool settings correspond to `photond.toml` (modes, fees, PPLNS window, PPS reserve, minimum payout in leptons, payout interval, fee rate, extra Stratum ports), `DOMAIN` and `CADDY_EMAIL` control HTTPS, `EXPLORER_URL` the links to blocks and transactions, `ELEKTRON_REPO` and `ELEKTRON_REF` the node that is built (the default `photonpool` branch contains the batch attestation RPC `getattestationbatch`), `WALLET_NAME`, `WALLET_ADDRESSES` (default 512; the pool uses only as many as the work demand needs, see `guideline-stratum-v1.md`) and `WALLET_PASSPHRASE` the pool wallet. `DRY_RUN=true` (default) only logs payouts.
+See `stack.conf.example`. `SERVICE` (`pool`, `mempool`, `both`; default `both`) decides what is installed; the pool settings below are ignored for `mempool`, and the Stratum ports and firewall rules are only set up for `pool` and `both` (the compose file still lists the Stratum port, nothing listens behind it in `mempool` mode). A later change of `SERVICE` followed by `./install.sh` is an update: switching to `mempool` stops payouts and leaves the wallet and ledger untouched, with a warning. `EXPLORER_URL` stays the external explorer for block links until the explorer module serves block pages itself. The pool settings correspond to `photond.toml` (modes, fees, PPLNS window, PPS reserve, minimum payout in leptons, payout interval, fee rate, extra Stratum ports), `DOMAIN` and `CADDY_EMAIL` control HTTPS, `EXPLORER_URL` the links to blocks and transactions, `ELEKTRON_REPO` and `ELEKTRON_REF` the node that is built (the default `photonpool` branch contains the batch attestation RPC `getattestationbatch`), `WALLET_NAME`, `WALLET_ADDRESSES` (default 512; the pool uses only as many as the work demand needs, see `guideline-stratum-v1.md`) and `WALLET_PASSPHRASE` the pool wallet. `DRY_RUN=true` (default) only logs payouts.
 
 ## 5. Security notes
 

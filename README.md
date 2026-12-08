@@ -12,6 +12,7 @@ Status: release candidate `0.2.0-rc1` for the first mainnet test. The Rust daemo
 - Minimise wasted hashes: instant tip-change propagation, unique work per miner, no duplicate shares.
 - Adapt by itself: the job interval of every connection is learned from its duplicate and stale shares, and the number of candidates (work space) follows the load. First hardware test: one Bitaxe, shares accepted, a block found; simulated up to 15,000 Bitaxe-style connections (see [`doc-elektron/guideline-stratum-v1.md`](doc-elektron/guideline-stratum-v1.md)). Larger ASICs and other firmware are not tested yet.
 - Optional web UI served by the daemon; the pool works fully without it.
+- Optional mempool explorer in the same daemon (`[service] mode`: `pool`, `mempool` or `both`): tip, mempool, fee histogram and fee estimates, with the MEMPOOL view as the start page of the web UI. See [`doc-elektron/guideline-mempool-module.md`](doc-elektron/guideline-mempool-module.md).
 
 ## Photon protocol
 
@@ -28,7 +29,7 @@ A gateway is a small program (`photond gateway`) that a mining farm runs next to
 ## Tests
 
 ```text
-cargo test                                  # 94 unit tests
+cargo test                                  # unit tests
 ELEKTROND=... test/run_all.sh               # integration steps 1-24 against regtest nodes (see the header of run_all.sh)
 test/bench_bitaxe_profile.py, test/bench_dynamic_growth.py   # steady and dynamic load with Bitaxe-style miners (see the header of each)
 ```
@@ -37,7 +38,7 @@ The integration tests recompute every attestation independently in Python and va
 
 ## Quick start
 
-See [`Quick-Install.md`](Quick-Install.md) for Docker and bare-metal setup, node configuration and connecting miners. `stack/` installs the complete stack (node, pool, HTTPS) with one script, see [`doc-elektron/guideline-docker-stack.md`](doc-elektron/guideline-docker-stack.md).
+See [`Quick-Install.md`](Quick-Install.md) for Docker and bare-metal setup, node configuration and connecting miners. `stack/` installs the complete stack (node, pool and/or mempool explorer, HTTPS) with one script (`SERVICE=pool|mempool|both`), see [`doc-elektron/guideline-docker-stack.md`](doc-elektron/guideline-docker-stack.md).
 
 ## Build and run
 

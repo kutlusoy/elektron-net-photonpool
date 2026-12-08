@@ -20,7 +20,7 @@ Three ways lead to a running pool. Pick by what you already have:
 
 | You want | Use | Section |
 |---|---|---|
-| Everything from one script: node, pool, HTTPS with your domain, and a **new encrypted pool wallet** (generated passphrase, backup of the private descriptors, many payout addresses already provisioned) | **Complete stack** `stack/install.sh` | [10.1](#101-complete-docker-stack-node-pool-https) |
+| Everything from one script: node, pool and/or mempool explorer, HTTPS with your domain, and a **new encrypted pool wallet** (generated passphrase, backup of the private descriptors, many payout addresses already provisioned) | **Complete stack** `stack/install.sh` | [10.1](#101-complete-docker-stack-node-pool-https) |
 | Node and pool in Docker, but with **your own payout addresses or your own wallet** (desktop wallet, `elektron-net-electrum`), or you already run a reverse proxy | **Docker compose** | [3](#3-option-a-docker-recommended) |
 | No Docker, everything installed and managed by yourself (systemd) | **Bare metal** | [4](#4-option-b-bare-metal) |
 
@@ -240,7 +240,7 @@ The public page is then served at `https://pool.example.org`; the admin API and 
 
 ### 10.1 Complete Docker stack (node, pool, HTTPS)
 
-`stack/` in this repository sets up everything with one script: the Elektron Net node (built from source, with an encrypted pool wallet), the pool daemon and Caddy with automatic HTTPS, all pre-configured:
+`stack/` in this repository sets up everything with one script: the Elektron Net node (built from source, with an encrypted pool wallet), the pool daemon and Caddy with automatic HTTPS, all pre-configured. `SERVICE` in `stack.conf` chooses what runs: `pool` (the mining pool), `mempool` (the mempool explorer alone: no wallet, no Stratum, no payouts) or `both` (default: pool and explorer in one process, the web UI starts with the MEMPOOL view and the pool page is `/pool`):
 
 ```bash
 cd /opt

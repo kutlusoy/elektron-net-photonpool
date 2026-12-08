@@ -10,7 +10,7 @@
 
 ## 1. Purpose
 
-The web UI (`ui/`) is one terminal-style single-page app: static HTML, CSS and JavaScript without dependencies and without a build step. The same files are served on the public listener and on the operator listener. Views: **POOL**, **ENGINE** and **MINER** read only the public data API (`/public/v1/`) and exist on both ports; the **OPS** view (workers with full names, blocks, ledger, console) exists only where the read-only admin API below answers, i.e. on the operator listener. The pool daemon serves the files; it MUST run fully without the UI.
+The web UI (`ui/`) is one terminal-style single-page app: static HTML, CSS and JavaScript without dependencies and without a build step. The same files are served on the public listener and on the operator listener. Views: **POOL**, **ENGINE** and **MINER** read only the public data API (`/public/v1/`) and exist on both ports; the **OPS** view (workers with full names, blocks, ledger, console) exists only where the read-only admin API below answers, i.e. on the operator listener. The pool daemon serves the files; it MUST run fully without the UI. With the explorer module on, the **MEMPOOL** view (`explorer.js`) is the start page and the pool view moves to `/pool`; it reads the read-only `/explorer/v1/` API, which both listeners serve (see [`guideline-mempool-module.md`](./guideline-mempool-module.md)). With `[service] mode = "mempool"` there is no operator listener, no admin API and no OPS view.
 
 ## 2. UI behaviour
 

@@ -1,6 +1,6 @@
 # Elektron Net: `elektron-net-photonpool` Mempool Module and Service Modes Guideline
 
-- **Version:** 0.1 (draft)
+- **Version:** 0.2 (draft, phase 1 implemented)
 - **Date:** December 8, 2026
 - **Audience:** Pool developers and operators, explorer developers
 - **Reference implementation:** [`elektron-net`](https://github.com/kutlusoy/elektron-net) - `src/rpc/mempool.cpp`, `src/rpc/blockchain.cpp`, `src/rpc/mining.cpp` (`getblocktemplate`), `src/kernel/chainparams.cpp` (`MandatoryPruneDepth`) - treat as ground truth for anything the doc references
@@ -35,8 +35,8 @@ Non-goals: a port of the full mempool.space backend (statistics database, Lightn
 These were read from the repositories and MUST be re-checked against the pinned node commit before implementation.
 
 1. **Pruning.** Every Elektron Net node is pruned to 197,280 blocks (about 137 days at 60 s) and no archival mode exists. `getblock` for older blocks fails. Block and transaction pages are therefore limited to the retention window, and the UI MUST say so instead of showing a generic error.
-2. **Existing RPC wrapper.** `src/rpc.rs` has `call`, `best_block_hash`, `chain_info`, `template`, `attestation_batch`, `proposal`, `submit_block`. The explorer module adds methods on the same client. It does not open a second connection pool to the node.
-3. **Existing tip watch.** `Pool::run_tip_loop` polls the tip every `node.poll_ms` (`src/pool.rs`). The explorer subscribes to the same tip event instead of polling by itself.
+2. **Existing RPC wrapper.** `src/rpc.rs` (`NodeRpc`) speaks JSON-RPC to the node with cookie or password login. Phase 1 builds a second `NodeRpc` for the explorer from the same `[node]` settings: own connection, own credentials refresh, no shared state with the pool.
+3. **Existing tip watch.** `Pool::run_tip_loop` polls the tip every `node.poll_ms` and builds epochs (`src/pool.rs`). It is coupled to the pool's candidate building, so the explorer polls the tip by itself (`explorer.poll_ms`, default 1000, one cheap `getbestblockhash`) instead of subscribing. Sharing the pool's tip event is possible later; isolation came first.
 4. **Existing snapshot.** `template.rs` already parses `getblocktemplate` into `Gbt` and `TxSet` (txids, fee per transaction). This is the data the projected blocks view needs, so the pool and the explorer read one copy.
 5. **Route collision.** The admin API already owns `/api/v1/blocks`, `/api/v1/summary` and others (operator listener only). The mempool.space API uses `/api/v1/blocks` for chain blocks. The two MUST NOT share a path on one listener (section 4).
 6. **Static routes.** `src/public.rs` lists every served file and page route explicitly. New pages and scripts MUST be added there.
@@ -48,13 +48,11 @@ These were read from the repositories and MUST be re-checked against the pinned 
 
 ```
                     +--------------------------- photond ----------------------------+
- elektrond  <-RPC-> | rpc.rs (one client)                                              |
- (read-only         |   |                                                              |
-  for mempool       |   +-- tip loop (pool.rs) ---- tip event ---+                      |
-  mode)             |   |                                        |                      |
-                    |   +-- chain/ (new)  <---- tip event -------+                      |
-                    |         snapshot, projector, fee stats, recent blocks, tx lookup |
-                    |   +-- template.rs (pool only) -- shares the mempool snapshot --  |
+ elektrond  <-RPC-> | pool.rs, rpc.rs (pool: tip loop, candidates, payouts)            |
+ (read-only         |                                                                  |
+  for mempool       |   chain/ (new, own NodeRpc, own tip and mempool poll)            |
+  mode)             |         snapshot (Arc, swapped as a whole), fee histogram, fees  |
+                    |         later: projector, recent blocks, tx lookup               |
                     |                                                                  |
                     |  public listener   /  explorer API + pages + pool API + pages    |
                     |  operator listener /  the same + admin API (OPS view)            |
@@ -75,10 +73,10 @@ The split is optional and only done when the module boundary proves stable. A se
 
 | Part | Content |
 |---|---|
-| `poller` | On every tip event: `getblockchaininfo`, `getblockheader`/`getblock` (verbosity 1) for the new block. Every `chain.mempool_poll_ms` (default 2000): `getmempoolinfo` and `getrawmempool verbose=false` plus a diff against the last txid set. Full transaction data only for new txids, with a bounded batch per cycle. |
+| `poller` (phase 1) | Every `explorer.poll_ms`: `getbestblockhash`; on a new tip `getblockchaininfo` and `getblockheader`; `getmempoolinfo` for the totals. At most every `explorer.histogram_secs` and on every new block: `getrawmempool true` for the fee histogram and `estimatesmartfee` (targets 1, 30, 60 and 144 blocks). Phase 2 replaces the full `getrawmempool true` read by a txid diff with bounded fetches, because the full read is expensive for a large mempool. |
 | `snapshot` | Immutable `Arc` swapped atomically: tip, mempool counts and vsize, fee histogram, projected blocks. Readers (HTTP, SSE, WebSocket) never take a lock on the pool. |
 | `projector` | Builds projected blocks from the snapshot by ancestor-aware fee rate ordering (the algorithm class of `rust/gbt` in `elektron-net-mempool`, implemented independently). Output: up to `chain.projected_blocks` (default 8) blocks of `{fees, vsize, nTx, feeRange, medianFee}`. |
-| `fees` | Recommended fee rates (fastest, half hour, hour, economy, minimum) from the projected blocks, plus `estimatesmartfee` as a cross-check. |
+| `fees` (phase 1) | Recommended fee rates (fastest, half hour, hour, economy, minimum) from `estimatesmartfee`; a target the node cannot answer yet falls back to the minimum fee (`estimated: false`). Phase 2 derives them from the projected blocks and keeps `estimatesmartfee` as a cross-check. |
 | `recent` | Ring buffer of the last `chain.recent_blocks` (default 30) blocks: height, hash, time, size, weight, nTx, total fees, median fee, miner name from the pool registry when known. Filled at startup from the node, then incrementally. |
 | `lookup` | Transaction by txid: mempool first (`getmempoolentry`, `getrawtransaction`), then confirmed within the pruning window if the node can serve it. Block by hash or height within the window. Outside the window: typed "pruned" answer. |
 
@@ -86,7 +84,7 @@ The `getrawtransaction` path for confirmed transactions depends on what the node
 
 ### 3.3 Sharing with the pool
 
-In `both` mode the pool and the explorer share the node connection and the tip event. The mempool snapshot used by the pool for candidates (`TxSet`) is the same data as the explorer's projected block 1, plus attestation data that only the pool has. The explorer MAY show pool-specific overlays in `both` mode: blocks found by this pool, the pool's current candidate against projected block 1 (fees, nTx), time from tip to first job (`p50`, `p95` from the engine view).
+In `both` mode the pool and the explorer run in one process with separate node connections (phase 1). The mempool snapshot used by the pool for candidates (`TxSet`) is the same data as the explorer's projected block 1 plus attestation data that only the pool has; sharing it is a phase 2 topic. The explorer MAY show pool-specific overlays in `both` mode: blocks found by this pool, the pool's current candidate against projected block 1 (fees, nTx), time from tip to first job (`p50`, `p95` from the engine view).
 
 ## 4. API
 
@@ -157,10 +155,10 @@ The pool is the money path. The explorer module MUST NOT endanger it.
 
 1. Own tokio tasks with bounded queues and bounded memory. A slow HTTP client MUST NOT block the snapshot update.
 2. Readers use the swapped `Arc` snapshot only. No lock shared with Stratum, share accounting or payouts.
-3. Node RPC from the explorer goes through a limiter (`chain.rpc_max_concurrent`, default 2) and never runs while a candidate build needs the node in the first 500 ms after a tip change (pool jobs have priority, see the `tip>job` latency in `guideline-photon-architecture.md`).
+3. Node RPC from the explorer goes through a limiter (`explorer.rpc_max_concurrent`, default 2). The rule that the explorer pauses in the first 500 ms after a tip change (pool jobs have priority, see the `tip>job` latency in `guideline-photon-architecture.md`) is NOT implemented in phase 1; the load test of section 10 decides whether it is needed.
 4. Expensive lookups (`getblock` verbosity 2, full transaction decode) are cached with a size bound and rate limited per client address.
 5. A panic in an explorer task MUST NOT stop `photond` (the release profile keeps `panic = unwind`). The explorer task supervisor restarts the module and logs it.
-6. `chain.enabled = false` removes the module completely, including its routes and scripts. In `pool` mode there is no behavioural change.
+6. `explorer.enabled = false` removes the module completely, including its routes and scripts. In `pool` mode there is no behavioural change.
 7. If load tests (`src/bin/loadtest.rs`) show interference, the explorer is started as its own process (`photon-explorer`, workspace split) from the same sources, behind the same Caddy.
 
 ## 7. Configuration and installer
@@ -169,26 +167,23 @@ The pool is the money path. The explorer module MUST NOT endanger it.
 
 ```toml
 [service]
-# What this instance runs. Options: "pool" | "mempool" | "both". Default "pool".
+# Options: "pool" | "mempool" | "both". Default "pool".
 mode = "pool"
 
 [explorer]
-# Options: true | false. Default: true for "mempool" and "both", false for "pool".
-enabled = false
-# Options: number of blocks. Default 30.
-recent_blocks = 30
-# Options: whole number of projected blocks. Default 8.
-projected_blocks = 8
-# Options: milliseconds >= 500. Default 2000.
-mempool_poll_ms = 2000
+# Default: true for "mempool" and "both", false for "pool" (not set in the example file).
+# enabled = true
+# Options: milliseconds >= 200. Default 1000.
+poll_ms = 1000
+# Options: seconds >= 1. Default 10.
+histogram_secs = 10
 # Options: whole number >= 1. Default 2.
 rpc_max_concurrent = 2
-# mempool.space compatible paths on the public listener (section 4.2).
-# Options: true | false. Default false.
-compat_api = false
 ```
 
-Validation at startup: `mode = "mempool"` needs no `[pool]` payout addresses, no `[stratum]` listener and no wallet. `mode = "pool"` ignores `[explorer]` unless `enabled = true`. `mode = "both"` requires everything `pool` requires. `api.explorer_url` stays supported for external explorers. When it is empty and the module runs, the UI links to the own pages.
+Planned for later phases: `recent_blocks`, `projected_blocks`, `compat_api` and the address page options (section 8). They are added when the feature exists.
+
+Validation at startup: `mode = "mempool"` reads only `[node]`, `[pool] network`, `[public]`, `[api] ui_dir` and `[explorer]`; it needs no payout addresses and no wallet, ignores `[api] listen` (no operator listener) and starts the public listener whatever `[public] enabled` says. `mode = "mempool"` with `explorer.enabled = false` is refused. `mode = "pool"` ignores `[explorer]` unless `enabled = true`. `mode = "both"` requires everything `pool` requires. `api.explorer_url` stays supported for external explorers.
 
 ### 7.2 `stack/install.sh` and `stack.conf`
 
@@ -206,8 +201,8 @@ SERVICE=pool
 | wallet creation, address provisioning, backups, `photond.env` passphrase | yes | no | yes |
 | Stratum ports, payout settings, registry reporting | yes | no | yes |
 | `photond.toml` | pool sections | `[service] mode = "mempool"`, `[explorer]` | all |
-| `docker-compose.yml` | node, photond, caddy | node, photond, caddy | node, photond, caddy |
-| `EXPLORER_URL` default | external | own origin | own origin |
+| `docker-compose.yml` | node, photond, caddy (the Stratum port is still listed in mempool mode, nothing listens behind it) | node, photond, caddy | node, photond, caddy |
+| `EXPLORER_URL` default | external | external until the explorer serves block and transaction pages (phase 2), then own origin | same |
 | `CREDENTIALS.txt` summary | pool | URLs only | all |
 
 The compose file keeps the same three services in every mode, so a later switch of `SERVICE` and a re-run of `./install.sh` is an update, not a reinstall. Switching from `mempool` to `pool` or `both` runs the wallet provisioning at that point. Switching to `mempool` MUST NOT delete the wallet or the ledger and MUST warn that payouts stop.
@@ -226,8 +221,8 @@ Recommendation: start with option 1, add option 3 for a balance box if needed, o
 
 | Phase | Content | Exit criterion |
 |---|---|---|
-| 1 | Installer service modes (`SERVICE`), `[service]` config, module skeleton with poller, snapshot, `/explorer/v1/info`, `/mempool`, `/fees`. Landing page MEMPOOL with chain and mempool panes. | `mempool` mode runs without wallet and Stratum. `pool` mode unchanged (existing tests green). |
-| 2 | Projector and projected blocks view, recent blocks, block and transaction pages, search, SSE, pruned notices, `both` mode navigation, pool overlays. | `both` mode shows the same data in MEMPOOL and POOL. Pool `tip>job` p95 unchanged within measurement noise (section 10). |
+| 1 (done) | Installer service modes (`SERVICE`, default `both`), `[service]` and `[explorer]` config, chain module with poller, snapshot, fee histogram and fees, `/explorer/v1/` (`info`, `mempool`, `fees`, `events`), landing page MEMPOOL (chain, mempool, fees, histogram), navigation by service mode. | `mempool` mode runs without wallet and Stratum (checked against a mock node and in the browser). `pool` mode unchanged (unit tests green, pool-only UI path unchanged). |
+| 2 | Projector and projected blocks view, recent blocks, block and transaction pages, search, pruned notices, pool overlays in `both` mode, explorer URL pointing at the own origin. | `both` mode shows the same data in MEMPOOL and POOL. Pool `tip>job` p95 unchanged within measurement noise (section 10). |
 | 3 | Compatibility subset (including the endpoints the mobile wallet uses), decision on address pages (section 8), optional workspace split and separate process. | `explorer_url` pointing at the own origin works for all links and the fee estimate, also in `elektron-net-mobile`. |
 
 ## 10. Tests and acceptance
@@ -240,16 +235,16 @@ Recommendation: start with option 1, add option 3 for a balance box if needed, o
 
 ## 11. Checklist
 
-- [ ] `[service]` and `[explorer]` config with validation per mode
-- [ ] `SERVICE` in `install.sh` and `stack.conf.example`
-- [ ] `src/chain/` poller, snapshot, projector, fees, recent, lookup
-- [ ] `/explorer/v1/` API and SSE, rate limited
-- [ ] Routes and scripts added to the list in `src/public.rs`
-- [ ] MEMPOOL view, block and transaction pages, search
-- [ ] Title bar and `routeOf` adapt to the service mode, `/pool` route in `both` mode
+- [x] `[service]` and `[explorer]` config with validation per mode
+- [x] `SERVICE` in `install.sh` and `stack.conf.example`
+- [x] `src/chain/` poller, snapshot, fee histogram, fees (phase 1)
+- [x] `/explorer/v1/` API (`info`, `mempool`, `fees`, `events`) and SSE, rate limited
+- [x] Routes and scripts added to the list in `src/public.rs`
+- [x] MEMPOOL view, navigation and title bar adapt to the service mode, `/pool` route
+- [ ] Projector, recent blocks, block and transaction pages, search (phase 2)
 - [ ] Isolation requirements of section 6 verified by the load test
 - [ ] Compatibility subset on the public listener only, checked against the explorer calls of `elektron-net-mobile`
-- [ ] Docs: update `guideline-admin-api-and-ui.md`, `guideline-public-page.md`, `guideline-docker-stack.md`, `README.md`, `CHANGELOG.md`
+- [ ] Docs: `guideline-admin-api-and-ui.md`, `guideline-public-page.md`, `guideline-docker-stack.md`, `README.md`, `CHANGELOG.md` (updated for phase 1)
 
 ## 12. Open Questions
 
