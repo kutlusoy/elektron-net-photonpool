@@ -74,15 +74,15 @@ function skRibbon(xa, a0, a1, xb, b0, b1) {
 }
 function sankey(t) {
   const cap = (items, mk) => {
-    const sorted = items.map(mk);
+    const sorted = items.map((x, n) => mk(x, n));
     if (sorted.length <= SK.max) return sorted;
     const head = sorted.slice().sort((a, b) => b.v - a.v).slice(0, SK.max - 1);
     const rest = sorted.filter((x) => !head.includes(x));
-    return head.concat([{ v: rest.reduce((a, b) => a + b.v, 0), label: T('{n} more {what}', { n: rest.length, what: '' }).trim(), cls: 'oth' }]);
+    return head.concat([{ v: rest.reduce((a, b) => a + b.v, 0), label: T('{n} more {what}', { n: rest.length, what: '' }).trim(), cls: 'oth', tag: T('{n} more {what}', { n: rest.length, what: '' }).trim() }]);
   };
-  const ins = cap(t.inputs, (i) => ({ v: i.coinbase ? t.totalOut : (i.value || 0), label: i.coinbase ? 'COINBASE' : (i.address || ''), href: i.address ? '/address/' + i.address : i.txid ? '/tx/' + i.txid : '', cls: 'in' }));
-  const outs = cap(t.outputs, (o) => ({ v: o.value || 0, label: o.address || o.type || '', href: o.address ? '/address/' + o.address : '', cls: o.pq ? 'out pq' : 'out' }));
-  if (t.fee > 0) outs.push({ v: t.fee, label: T('fee'), cls: 'fee' });
+  const ins = cap(t.inputs, (i, n) => ({ tag: T('Input') + ' #' + n, v: i.coinbase ? t.totalOut : (i.value || 0), label: i.coinbase ? 'COINBASE' : (i.address || ''), href: i.address ? '/address/' + i.address : i.txid ? '/tx/' + i.txid : '', cls: 'in' }));
+  const outs = cap(t.outputs, (o, n) => ({ tag: T('Output') + ' #' + n, v: o.value || 0, label: o.address || o.type || '', href: o.address ? '/address/' + o.address : '', cls: o.pq ? 'out pq' : 'out' }));
+  if (t.fee > 0) outs.push({ v: t.fee, label: '', tag: T('fee'), cls: 'fee' });
   const tin = ins.reduce((a, b) => a + b.v, 0), tout = outs.reduce((a, b) => a + b.v, 0);
   if (!(tin > 0) || !(tout > 0)) return '';
   const rows = Math.max(ins.length, outs.length);
@@ -96,8 +96,8 @@ function sankey(t) {
   const wi = stack(ins, wy, wh), wo = stack(outs, wy, wh);
   const mid = SK.w / 2, xl = SK.bar, xr = SK.w - SK.bar;
   const part = (b, ribbon) => {
-    const tip = `${b.label ? b.label + ': ' : ''}${amt(b.v)} ${unitName()}`;
-    const inner = `<path class="${b.cls}" d="${ribbon}"><title>${esc(tip)}</title></path>`;
+    const tip = `<b>${esc(b.tag || '')}</b><span>${esc(amt(b.v))} ${esc(unitName())}</span>${b.label ? `<em>${esc(b.label.length > 40 ? short(b.label, 18, 10) : b.label)}</em>` : ''}`;
+    const inner = `<path class="${b.cls}" d="${ribbon}" data-tip="${esc(tip)}"/>`;
     return b.href ? `<a href="${esc(b.href)}">${inner}</a>` : inner;
   };
   const ol = off(lh), or = off(rh);
@@ -139,8 +139,11 @@ Views.block = (() => {
   const TEMPLATE = () => `<div class="statusline" id="statusline" role="status" aria-live="off"></div>
     <main class="ex">
       ${Ex.searchHtml()}
+      <section class="xs" id="b-stripsec" aria-label="${esc(T('Blocks'))}" hidden><div class="strip" id="b-strip" tabindex="0"></div></section>
       <div id="b-head"></div>
       <div class="xg" id="b-boxes"></div>
+      <section class="xb xw" id="b-map" hidden aria-label="${esc(T('Transaction map'))}">${h2('TRANSACTION MAP', 'area is weight, color is fee rate', 'b-mapn')}<div class="mapbar"><button type="button" class="csv" id="b-fbtn" aria-expanded="false">${esc(T('FILTER'))}</button></div><div id="b-filter" class="mfilter" hidden></div><div class="pbk"><div class="tmwrap mapbig"><canvas id="b-tm" aria-label="${esc(T('Transactions of this block, area is weight, color is fee rate'))}"></canvas><div class="maptip" id="b-mtip" hidden></div></div>
+        <div class="legend" aria-hidden="true"><span>${esc(T('cheap'))}</span><i></i><span>${esc(T('expensive'))}</span><b>${esc(T('gold: 8k WU or more, the size of a PQ payment'))}</b></div></div></section>
       <section class="xb xw" id="b-cb" hidden aria-label="Coinbase">${h2('COINBASE', 'who is paid for this block')}<div id="b-cbbody"></div></section>
       <section class="xb xw" id="b-txsec" hidden aria-label="${esc(T('Transactions'))}">${h2('TRANSACTIONS', '', 'b-count')}<div id="b-txs"></div><div class="more"><button type="button" id="b-more" hidden>${esc(T('LOAD MORE'))}</button></div></section>
     </main>`;
@@ -214,6 +217,122 @@ Views.block = (() => {
     loading = false;
   }
 
+
+  const FILTERS = [
+    ['Features', [['rbf', 'RBF enabled', (f) => f & 1], ['norbf', 'RBF disabled', (f) => !(f & 1)], ['v1', 'Version 1', (f) => ((f >> 1) & 3) === 1], ['v2', 'Version 2', (f) => ((f >> 1) & 3) === 2], ['v3', 'Version 3', (f) => ((f >> 1) & 3) === 3]]],
+    ['Address types', [['p2pk', 'P2PK', (f) => f & (1 << 3)], ['multisig', 'Bare multisig', (f) => f & (1 << 4)], ['p2pkh', 'P2PKH', (f) => f & (1 << 5)], ['p2sh', 'P2SH', (f) => f & (1 << 6)], ['p2wpkh', 'P2WPKH', (f) => f & (1 << 7)], ['p2wsh', 'P2WSH', (f) => f & (1 << 8)], ['p2tr', 'Taproot', (f) => f & (1 << 9)]]],
+    ['Behavior', [['cons', 'Consolidation', (f) => f & (1 << 12)], ['batch', 'Batch payment', (f) => f & (1 << 13)]]],
+    ['Data', [['opret', 'OP_RETURN', (f) => f & (1 << 10)]]],
+    ['Post-quantum', [['pq', 'PQ', (f) => f & (1 << 11)]]],
+  ];
+  const TESTS = Object.fromEntries(FILTERS.flatMap(([, l]) => l.map(([id, , fn]) => [id, fn])));
+  const sel = new Set();
+  let mode = 'all', cells = null, rects = [], ro = null, stripList = [];
+
+  const matches = (f) => {
+    if (!sel.size) return true;
+    const hits = [...sel].map((id) => !!TESTS[id](f));
+    return mode === 'all' ? hits.every(Boolean) : mode === 'any' ? hits.some(Boolean) : !hits.some(Boolean);
+  };
+
+  function filterPanel() {
+    const modes = [['all', 'All'], ['any', 'Any'], ['none', 'None']];
+    $('#b-filter').innerHTML = `<div class="fm"><span>${esc(T('Match'))}</span>${modes.map(([m, l]) => `<button type="button" class="fb${mode === m ? ' on' : ''}" data-mode="${m}">${esc(T(l))}</button>`).join('')}<button type="button" class="fb" data-clear="1">${esc(T('Clear'))}</button></div>`
+      + FILTERS.map(([g, l]) => `<div class="fg"><span>${esc(T(g))}</span>${l.map(([id, name]) => `<button type="button" class="fb${sel.has(id) ? ' on' : ''}" data-f="${id}" aria-pressed="${sel.has(id)}">${esc(T(name))}</button>`).join('')}</div>`).join('');
+  }
+
+  function drawMap() {
+    const c = $('#b-tm');
+    if (!c || !cells) return;
+    const key = mode + [...sel].sort().join(',');
+    rects = Treemap.draw(c, cells.cells, { key, dim: (cell) => !matches(cell[3]) });
+    const n = sel.size ? cells.cells.filter((x) => matches(x[3])).length : cells.cells.length;
+    $('#b-mapn').textContent = (sel.size ? num(n) + ' ' + T('of') + ' ' : '') + num(cells.cells.length) + (cells.total > cells.cells.length ? ' (' + T('the largest {n} of {m} transactions are drawn', { n: num(cells.cells.length), m: num(cells.total) }) + ')' : '');
+  }
+
+  function chips(f) {
+    const out = [(f & 1) ? 'RBF enabled' : 'RBF disabled'];
+    if ((f >> 1) & 3) out.push('Version ' + ((f >> 1) & 3));
+    FILTERS.slice(1).forEach(([, l]) => l.forEach(([id, name, fn]) => { if (fn(f)) out.push(name); }));
+    return out.map((x) => `<em class="mchip">${esc(T(x))}</em>`).join('');
+  }
+
+  function mapTip(r, e, pinned) {
+    const tip = $('#b-mtip'), wrap = tip.parentElement.getBoundingClientRect();
+    const t = r.it;
+    tip.innerHTML = `${kv(T('Transaction'), `<a href="/tx/${esc(t.id)}?block=${esc(b.hash)}">${esc(short(t.id, 8, 8))}</a>`)}${kv(T('Amount'), `${esc(amt(t.out))} ${esc(unitName())}`)}${kv(T('fee'), `${esc(amt(t.fee))} ${esc(unitName())}`)}${kv(T('fee rate'), `${esc(rate(t.rate))} l/vB`)}${kv(T('virtual size'), `${num(Math.ceil(t.a / 4))} vB`)}<div class="mchips">${chips(t.f || 0)}</div>`;
+    tip.hidden = false;
+    const x = e.clientX - wrap.left, y = e.clientY - wrap.top;
+    tip.style.left = Math.max(4, Math.min(wrap.width - tip.offsetWidth - 4, x + 14)) + 'px';
+    tip.style.top = Math.max(4, Math.min(wrap.height - tip.offsetHeight - 4, y + 14)) + 'px';
+    tip.classList.toggle('pin', !!pinned);
+  }
+
+  async function map() {
+    let d;
+    try { d = await get(`/block/${encodeURIComponent(id)}/cells`); } catch (_) { return; }
+    if (!d.cells.length) return;
+    cells = d;
+    $('#b-map').hidden = false;
+    const c = $('#b-tm'), tip = $('#b-mtip');
+    const at = (e) => { const r = c.getBoundingClientRect(); return Treemap.hit(rects, e.clientX - r.left, e.clientY - r.top); };
+    c.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse') return; const r = at(e); if (r) mapTip(r, e); else tip.hidden = true; });
+    c.addEventListener('pointerleave', () => { if (!tip.classList.contains('pin')) tip.hidden = true; });
+    c.addEventListener('click', (e) => {
+      const r = at(e);
+      if (!r) { tip.hidden = true; tip.classList.remove('pin'); return; }
+      if (e.pointerType === 'mouse' || e.pointerType === undefined) SPA.go(`/tx/${r.it.id}?block=${b.hash}`);
+      else mapTip(r, e, true);
+    });
+    if (window.ResizeObserver) { ro = new ResizeObserver(drawMap); ro.observe(c.parentElement); }
+    $('#b-fbtn').addEventListener('click', () => {
+      const f = $('#b-filter');
+      f.hidden = !f.hidden;
+      $('#b-fbtn').setAttribute('aria-expanded', String(!f.hidden));
+      if (!f.hidden) filterPanel();
+    });
+    $('#b-filter').addEventListener('click', (e) => {
+      const t = e.target.closest('button');
+      if (!t) return;
+      if (t.dataset.mode) mode = t.dataset.mode;
+      else if (t.dataset.clear) sel.clear();
+      else if (sel.has(t.dataset.f)) sel.delete(t.dataset.f);
+      else sel.add(t.dataset.f);
+      filterPanel();
+      drawMap();
+    });
+    drawMap();
+  }
+
+  const stripDraw = () => {
+    const el = $('#b-strip');
+    if (!el || !b) return;
+    $('#b-stripsec').hidden = false;
+    const older = stripList.length && stripList[stripList.length - 1].height > 0 ? `<button type="button" class="tile older" id="b-older">${esc(T('LOAD OLDER'))}</button>` : '';
+    el.innerHTML = stripList.map((x) => Ex.tile('conf', x)).join('') + older;
+    paint(el);
+    const cur = el.querySelector(`a.tile[href="/block/${b.hash}"]`);
+    if (cur) { cur.classList.add('cur'); el.scrollLeft = cur.offsetLeft - (el.clientWidth - cur.offsetWidth) / 2; }
+    const ob = $('#b-older');
+    if (ob) ob.addEventListener('click', async () => {
+      ob.disabled = true;
+      try { stripList = stripList.concat(await get('/blocks/' + (stripList[stripList.length - 1].height - 1))); } catch (_) { ob.disabled = false; return; }
+      const keep = el.scrollLeft;
+      stripDraw();
+      $('#b-strip').scrollLeft = keep;
+    });
+  };
+
+  async function strip() {
+    const h = b.height;
+    const have = stripList.some((x) => x.height === h);
+    if (!have) {
+      const tipH = ((Modules.info || {}).tip || {}).height;
+      try { stripList = await get('/blocks/' + Math.min(tipH == null ? h : tipH, h + 6)); } catch (_) { return; }
+    }
+    stripDraw();
+  }
+
   async function load() {
     try {
       b = await get('/block/' + encodeURIComponent(id));
@@ -227,20 +346,21 @@ Views.block = (() => {
     coinbase();
     const i = Modules.info || {};
     $('#statusline').innerHTML = `<span>${esc(T('net'))} <b>${esc(i.network || '')}</b></span><span>${esc(T('block'))} <b>${num(b.height)}</b></span><span>txs <b>${num(b.nTx)}</b></span><span>${esc(T('confirmations'))} <b>${num(b.confirmations)}</b></span>`;
-    if (!b.pruned) more();
+    strip();
+    if (!b.pruned) { more(); map(); }
   }
 
   function mount(root) {
     chrome();
     id = decodeURIComponent(location.pathname.split('/')[2] || '');
-    b = null; shown = 0; total = 0; loading = false;
+    b = null; shown = 0; total = 0; loading = false; cells = null; rects = [];
     root.innerHTML = TEMPLATE();
     Ex.bindSearch(root);
     copyHandler(root, offs);
     $('#b-more').addEventListener('click', more);
     Modules.ready.then(load);
   }
-  function unmount() { timers.splice(0).forEach(clearInterval); offs.splice(0).forEach((f) => f()); }
+  function unmount() { if (ro) { ro.disconnect(); ro = null; } timers.splice(0).forEach(clearInterval); offs.splice(0).forEach((f) => f()); }
   return { mount, unmount };
 })();
 
@@ -282,6 +402,26 @@ Views.tx = (() => {
     $('#t-flowbody').innerHTML = (dia ? `<div class="skwrap"><button type="button" class="csv" id="t-skbtn">${esc(hid ? T('Show diagram') : T('Hide diagram'))}</button><div id="t-sk"${hid ? ' hidden' : ''}>${dia}</div></div>` : '') + `<div id="t-fl">${flow(t, 50)}</div>` + `<div class="totals">${[sumIn == null ? '' : kv(T('total in'), elek(sumIn)), kv(T('total out'), elek(t.totalOut)), t.fee == null ? '' : kv(T('fee'), elek(t.fee), 'hl')].join('')}</div>`;
     $('#t-flowbody').insertAdjacentHTML('beforeend', `<p class="dtl"><button type="button" class="csv" id="t-dtbtn">${esc(T('Details'))}</button></p><div id="t-dt" hidden>${ioDetails(t)}</div>`);
     $('#t-dtbtn').addEventListener('click', () => { const d = $('#t-dt'); d.hidden = !d.hidden; $('#t-fl').hidden = !d.hidden; });
+    const sk = $('#t-sk');
+    if (sk) {
+      const tip = document.createElement('div');
+      tip.className = 'sktip';
+      tip.hidden = true;
+      sk.parentElement.append(tip);
+      const hide = () => { tip.hidden = true; sk.querySelectorAll('.hv').forEach((e) => e.classList.remove('hv')); sk.classList.remove('hov'); };
+      const move = (e) => {
+        const p = e.target.closest && e.target.closest('path[data-tip]');
+        if (!p) return hide();
+        if (tip._p !== p) { sk.querySelectorAll('.hv').forEach((x) => x.classList.remove('hv')); p.classList.add('hv'); tip.innerHTML = p.dataset.tip; tip._p = p; }
+        sk.classList.add('hov');
+        tip.hidden = false;
+        const r = sk.parentElement.getBoundingClientRect();
+        tip.style.left = Math.min(r.width - tip.offsetWidth - 4, Math.max(4, e.clientX - r.left + 14)) + 'px';
+        tip.style.top = Math.max(4, e.clientY - r.top + 14) + 'px';
+      };
+      sk.addEventListener('pointermove', move);
+      sk.addEventListener('pointerleave', () => { hide(); tip._p = null; });
+    }
     const sb = $('#t-skbtn');
     if (sb) sb.addEventListener('click', () => { const d = $('#t-sk'); d.hidden = !d.hidden; localStorage.setItem('photon-flow', d.hidden ? '0' : '1'); sb.textContent = d.hidden ? T('Show diagram') : T('Hide diagram'); });
   }

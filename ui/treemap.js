@@ -42,7 +42,7 @@ window.Treemap = (() => {
   function cell(g, r, x, y, w, h, a, glow) {
     const hue = Ex.hueOf(r.it.rate);
     g.save();
-    g.globalAlpha = Math.max(0, Math.min(1, a));
+    g.globalAlpha = Math.max(0, Math.min(1, a)) * (r.it.dim ? .14 : 1);
     if (glow > 0) { g.shadowColor = `hsl(${hue} 100% 70%)`; g.shadowBlur = 16 * glow; }
     const heavy = r.it.a >= HEAVY;
     g.fillStyle = heavy ? `hsl(44 100% ${50 + 30 * glow}% / .95)` : `hsl(${hue} 100% ${46 + 40 * glow}% / .85)`;
@@ -96,16 +96,16 @@ window.Treemap = (() => {
     }
   }
 
-  // cells: [txid, weight, fee]; returns the rectangles for hit testing
-  function draw(canvas, cells) {
+  // cells: [txid, weight, fee, flags, total out]; opts.dim(cell) fades a cell, opts.key names the filter so a change repaints; returns the rectangles for hit testing
+  function draw(canvas, cells, opts = {}) {
     const dpr = window.devicePixelRatio || 1, W = canvas.clientWidth, H = canvas.clientHeight;
-    const items = cells.map((c) => ({ id: c[0], a: c[1], fee: c[2], rate: (c[2] * 4) / Math.max(1, c[1]) })).sort((a, b) => b.a - a.a);
+    const items = cells.map((c) => ({ id: c[0], a: c[1], fee: c[2], f: c[3], out: c[4], dim: opts.dim ? opts.dim(c) : false, rate: (c[2] * 4) / Math.max(1, c[1]) })).sort((a, b) => b.a - a.a);
     const rects = layout(items, W, H);
     const old = canvas._tm;
     const same = old && old.W === W && old.H === H && old.dpr === dpr;
     const prev = same ? old.final : null;
     const now = performance.now();
-    const st = { W, H, dpr, rects, ghosts: [], t0: now, scan: 0, final: new Map(rects.map((r) => [r.it.id, r])), raf: 0 };
+    const st = { key: opts.key || '', W, H, dpr, rects, ghosts: [], t0: now, scan: 0, final: new Map(rects.map((r) => [r.it.id, r])), raf: 0 };
     let moving = false;
     if (!reduced() && old) {
       // a resize (new size) or a first drawing only repaints, a refresh with other content animates the difference
@@ -126,7 +126,7 @@ window.Treemap = (() => {
       st.scan = LIFE;
     }
     // identical content at the same size: nothing to repaint, a running animation goes on
-    if (same && !moving && !rects.some((r) => !prev.has(r.it.id))) return old.rects;
+    if (same && !moving && old.key === st.key && !rects.some((r) => !prev.has(r.it.id))) return old.rects;
     if (old && old.raf) cancelAnimationFrame(old.raf);
     if (!same) {
       canvas.width = Math.max(1, Math.round(W * dpr));

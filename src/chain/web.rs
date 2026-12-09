@@ -39,6 +39,7 @@ pub fn routes(chain: Arc<Chain>) -> Router {
         .route("/explorer/v1/block/:id/txs", get(|State(c): State<Arc<Chain>>, Path(id): Path<String>, Query(q): Query<HashMap<String, String>>| async move {
             reply(c.block_txs(&id, q.get("start").and_then(|s| s.parse().ok()).unwrap_or(0)).await)
         }))
+        .route("/explorer/v1/block/:id/cells", get(|State(c): State<Arc<Chain>>, Path(id): Path<String>| async move { reply(c.block_cells(&id).await) }))
         .route("/explorer/v1/tx/:txid", get(|State(c): State<Arc<Chain>>, Path(id): Path<String>, Query(q): Query<HashMap<String, String>>| async move {
             reply(c.tx(&id, q.get("block").map(String::as_str)).await)
         }))

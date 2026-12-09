@@ -159,6 +159,43 @@ fn witness_preview(input: &Value) -> Vec<String> {
         .map(|w| w.as_str().unwrap_or("").chars().take(PREVIEW_HEX).collect()).collect()
 }
 
+const CELL_LIMIT: usize = 6000;
+const F_RBF: u32 = 1;
+const F_VER_SHIFT: u32 = 1;
+const F_TYPES: [(&str, u32); 8] = [("pubkey", 3), ("multisig", 4), ("pubkeyhash", 5), ("scripthash", 6), ("witness_v0_keyhash", 7), ("witness_v0_scripthash", 8), ("witness_v1_taproot", 9), ("nulldata", 10)];
+const F_PQ: u32 = 11;
+const F_CONSOLIDATION: u32 = 12;
+const F_BATCH: u32 = 13;
+
+/// The feature bits of a transaction for the block map: RBF signal, version, script types, PQ, consolidation and batch payment.
+fn cell_flags(t: &Value) -> u32 {
+    let vin = t["vin"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let vout = t["vout"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let mut f = 0u32;
+    if vin.iter().any(|i| i["sequence"].as_u64().is_some_and(|s| s < 0xffff_fffe)) {
+        f |= F_RBF;
+    }
+    f |= (t["version"].as_u64().filter(|v| (1..=3).contains(v)).unwrap_or(0) as u32) << F_VER_SHIFT;
+    let kinds = vout.iter().map(|o| &o["scriptPubKey"]).chain(vin.iter().map(|i| &i["prevout"]["scriptPubKey"]));
+    for sp in kinds {
+        if let Some(ty) = sp["type"].as_str() {
+            if let Some((_, bit)) = F_TYPES.iter().find(|(n, _)| *n == ty) {
+                f |= 1 << bit;
+            }
+        }
+    }
+    if pq_counts(t).0 + pq_counts(t).1 > 0 {
+        f |= 1 << F_PQ;
+    }
+    if vin.len() >= 3 && vout.len() == 1 {
+        f |= 1 << F_CONSOLIDATION;
+    }
+    if vout.len() >= 3 && vin.len() <= 2 {
+        f |= 1 << F_BATCH;
+    }
+    f
+}
+
 /// A transaction as the node reports it (verbosity 2 or 3), with amounts in leptons.
 fn tx_json(t: &Value) -> Value {
     let vsize = t["vsize"].as_u64().unwrap_or(0);
@@ -297,6 +334,26 @@ impl Chain {
         let from = from.min(self.snapshot().c.tip.height);
         let low = from.saturating_sub(BLOCKS_PAGE - 1);
         join_all((low..=from).rev().map(|h| self.block_info(h))).await.into_iter().filter_map(Result::ok).collect()
+    }
+
+    /// The transactions of a block as map cells `[txid, weight, fee, flags, total out]`, the heaviest first and capped, the coinbase left out.
+    pub async fn block_cells(&self, id: &str) -> Res<Value> {
+        let hash = self.resolve(id).await?;
+        let d = self.block_data(&hash).await?;
+        let txs = d["tx"].as_array().ok_or(DetailError::NotFound)?;
+        let mut cells: Vec<(u64, Value)> = txs.iter().filter(|t| t["vin"].get(0).is_some_and(|i| i.get("coinbase").is_none())).map(|t| {
+            let out: i64 = t["vout"].as_array().into_iter().flatten().filter_map(|o| lep(&o["value"])).sum();
+            let fee = lep(&t["fee"]).or_else(|| {
+                let inn: Option<i64> = t["vin"].as_array()?.iter().map(|i| lep(&i["prevout"]["value"])).sum();
+                inn.map(|v| v - out)
+            }).unwrap_or(0);
+            let w = t["weight"].as_u64().unwrap_or(0);
+            (w, json!([t["txid"], w, fee, cell_flags(t), out]))
+        }).collect();
+        let total = cells.len();
+        cells.sort_by(|a, b| b.0.cmp(&a.0));
+        cells.truncate(CELL_LIMIT);
+        Ok(json!({"hash": hash, "total": total, "cells": cells.into_iter().map(|c| c.1).collect::<Vec<_>>()}))
     }
 
     /// One page of the transactions of a block.
@@ -680,6 +737,23 @@ mod tests {
         }
         assert!(matches!(c.block("8").await, Err(DetailError::NotFound)));
         assert!(matches!(c.block("tip").await, Err(DetailError::Bad(_))));
+    }
+
+    #[tokio::test]
+    async fn block_cells_carry_weight_fee_and_feature_flags() {
+        let c = chain().await;
+        let v = c.block_cells("7").await.unwrap();
+        assert_eq!(v["total"], 1);
+        let cell = &v["cells"][0];
+        assert_eq!(cell[0], PAY);
+        assert_eq!(cell[1], 600);
+        assert_eq!(cell[2], 1500);
+        let f = cell[3].as_u64().unwrap();
+        assert_eq!(f & 1, 1);
+        assert_eq!((f >> 1) & 3, 2);
+        assert_ne!(f & (1 << 7), 0);
+        assert_ne!(f & (1 << 10), 0);
+        assert_ne!(f & (1 << F_BATCH), 0);
     }
 
     #[tokio::test]
