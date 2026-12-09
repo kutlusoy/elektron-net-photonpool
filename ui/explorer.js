@@ -133,36 +133,17 @@ function tile(kind, b, i) {
   </${tag}>`;
 }
 
-function cube(kind, b, i) {
-  const pq = kind === 'conf' ? pqOf(b) : null;
-  const fresh = kind === 'conf' && view.found && b.height === view.found.h ? foundDelay() : null;
-  const h = hueOf(b.medianFee || 0), f = fillPct(b.fill);
-  const head = kind === 'proj' ? (i === 0 ? T('NEXT') : '+' + i) : num(b.height);
-  const when = kind === 'proj' ? T('in {t}', { t: '~' + dur((i + 1) * 60) }) : T('{t} ago', { t: ago(b.time) });
-  const range = b.feeRange ? `${rate(b.feeRange[0])} - ${rate(b.feeRange[1])}` : '0.00 - 0.00';
-  const tag = kind === 'conf' ? 'a' : kind === 'proj' ? 'button' : 'article';
-  const attrs = kind === 'conf' ? ` href="/block/${esc(b.hash)}"` : kind === 'proj' ? ` type="button" data-sel="${i}"` : '';
-  const fork = kind === 'conf' && view.forks && view.forks.has(b.height) ? `<i class="forkchip" title="${esc(T('a block at this height was replaced by a reorg'))}">FORK</i>` : '';
-  const pqc = pq ? `<i class="pqchip" title="${esc(T('post-quantum payments in this block'))}">PQ ${num(pq.spends || pq.outputs)}</i>` : '';
-  const foot = kind === 'conf' ? `<span class="cpool"><i class="dot"></i>${esc(b.pool || T('Unknown'))}</span>` : '<span class="cpool"></span>';
-  return `<${tag} class="tile cube ${kind}${pq ? ' pq' : ''}${fresh ? ' arrive' : ''}${kind === 'proj' && i === view.sel ? ' sel' : ''}"${attrs} data-h="${h}" data-f="${f}%"${fresh ? ` data-d="${fresh}"` : ''} aria-label="${esc(kind === 'proj' ? T('projected block') + ' ' + (i + 1) : T('block') + ' ' + b.height)}">
-    <span class="ch">${esc(head)}${fork}${pqc}</span>
-    <span class="cf"><span class="cm">~${rate(b.medianFee || 0)} <small>l/vB</small></span><span class="cr">${range} <small>l/vB</small></span><span class="ca">${amt(b.totalFees)} <small>${esc(unitName())}</small></span><span class="cn">${num(b.nTx)} ${esc(b.nTx === 1 ? T('transaction') : T('transactions'))}</span><span class="cw">${esc(when)}</span></span>
-    ${foot}
-  </${tag}>`;
-}
-
 function renderStrip() {
   const i = view.info, p = view.proj;
   if (!i || !p) return;
   const shown = p.blocks.length ? p.blocks : [{ nTx: 0, weight: 0, fill: 0, medianFee: 0, feeRange: null, totalFees: 0 }];
-  const proj = shown.map((b, n) => cube('proj', b, n)).reverse().join('');
-  const rest = p.rest.nTx ? `<article class="tile cube rest"><span class="ch">${esc(T('BACKLOG'))}</span><span class="cf"><span class="cm">${num(p.rest.nTx)} <small>tx</small></span><span class="ca">${amt(p.rest.totalFees)} <small>${esc(unitName())}</small></span><span class="cw">${(p.rest.weight / 1e6).toFixed(2)}M WU</span></span><span class="cpool"></span></article>` : '';
+  const proj = shown.map((b, n) => tile('proj', b, n)).reverse().join('');
+  const rest = p.rest.nTx ? `<article class="tile rest"><header><b>${esc(T('BACKLOG'))}</b></header><div class="med">${num(p.rest.nTx)}<small> tx</small></div><dl><dt>${esc(T('weight'))}</dt><dd>${(p.rest.weight / 1e6).toFixed(2)}M</dd><dt>${esc(T('fees'))}</dt><dd>${amt(p.rest.totalFees)}</dd></dl></article>` : '';
   const age = Date.now() / 1000 - i.tip.time;
   const hit = foundDelay();
   const tipcol = `<div class="tipcol${hit ? ' hit' : ''}"${hit ? ` data-d="${hit}"` : ''} aria-label="${esc(T('chain tip'))}"><span class="tl">${esc(T('TIP'))}</span><b>${num(i.tip.height)}</b><div class="ring" data-p="${(Math.min(1, age / 60) * 100).toFixed(1)}%"><i>${hms(age).slice(3)}</i></div><span class="tl">${esc(T('since last block'))}</span><a class="tl" href="/blocks">${esc(T('ALL BLOCKS'))} &gt;</a></div>`;
   const low = view.blocks.length ? view.blocks[view.blocks.length - 1].height : 0;
-  const conf = view.blocks.concat((view.older || []).filter((b) => b.height < low)).map((b) => cube('conf', b)).join('');
+  const conf = view.blocks.concat((view.older || []).filter((b) => b.height < low)).map((b) => tile('conf', b)).join('');
   const el = $('#strip');
   const keep = el.scrollLeft;
   el.innerHTML = rest + proj + tipcol + conf;
@@ -410,7 +391,7 @@ function onClick(e) {
 }
 
 // shared with the block, transaction and list views (blocks.js)
-window.Ex = { get, rate, vbytes, wbytes, dur, stamp, fillPct, hueOf, paint, kv, meter, tile, cube, stripDrag, searchHtml, bindSearch };
+window.Ex = { get, rate, vbytes, wbytes, dur, stamp, fillPct, hueOf, paint, kv, meter, tile, stripDrag, searchHtml, bindSearch };
 
 function mount(root) {
   view.older = []; view.centered = false; view.cells = null; view.cellsKey = ''; view.cellsAt = 0; view.pick = null;

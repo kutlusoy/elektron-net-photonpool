@@ -315,7 +315,7 @@ Views.block = (() => {
     if (!el || !b) return;
     $('#b-stripsec').hidden = false;
     const older = stripList.length && stripList[stripList.length - 1].height > 0 ? `<button type="button" class="tile older" id="b-older">${esc(T('LOAD OLDER'))}</button>` : '';
-    el.innerHTML = stripList.map((x) => Ex.cube('conf', x)).join('') + older;
+    el.innerHTML = stripList.map((x) => Ex.tile('conf', x)).join('') + older;
     paint(el);
     const cur = el.querySelector(`a.tile[href="/block/${b.hash}"]`);
     if (cur) { el.classList.add('hascur'); cur.classList.add('cur'); el.scrollLeft = cur.offsetLeft - (el.clientWidth - cur.offsetWidth) / 2; }
