@@ -27,7 +27,7 @@ Pool work partitioning: every job carries a unit (candidate, nTime offset, versi
 
 | Method | Behaviour |
 |---|---|
-| `mining.configure` | Grants `version-rolling` with the mask intersected with `1ffe0000`; refuses it when no usable bits remain or `min-bit-count` cannot be met; answers every other extension with `false` |
+| `mining.configure` | Grants `version-rolling` with the mask intersected with `1ffe0000`; when `min-bit-count` is above 12 (Braiins OS+ asks for 16) the slice bits are granted too (`1fffe000`) and the session is put into extranonce mode, where every connection hashes its own coinbase so the slice partition is not needed (after a subscribe without extranonce mode this is refused); refuses it when no usable bits remain or `min-bit-count` cannot be met; answers every other extension with `false` |
 | `mining.subscribe` | As above |
 | `mining.authorize` | Account is `<bech32 address>.<worker>`. The address is checked for the configured network (`require_address`). Unknown formats get error 24. |
 | `mining.suggest_difficulty` | Clamped to `min_difficulty` and `max_difficulty` |

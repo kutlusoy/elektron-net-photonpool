@@ -124,6 +124,25 @@ async def main(h):
     except Exception: closed = True
     h.check("an oversized line closes the connection", closed)
 
+    w = await Client().open()
+    r = await w.request("mining.configure", [["version-rolling"], {"version-rolling.mask": "1fffe000", "version-rolling.min-bit-count": 16}])
+    h.check("a miner that needs 16 version bits gets the slice bits too", r["result"].get("version-rolling") is True and r["result"]["version-rolling.mask"] == "1fffe000", str(r["result"]))
+    rs = await w.request("mining.subscribe", ["bosminer-plus-tuner/22.08.1-plus"])
+    h.check("that session is in extranonce mode", rs["result"][2] > 0, str(rs["result"]))
+    await w.request("mining.authorize", [MINER_ADDR + ".wide", "x"])
+    wjob = await w.wait_job()
+    wen = bytes.fromhex(rs["result"][1]) + b"\x00" * rs["result"][2]
+    wrv = (int(wjob[5], 16) & ~0x1fffe000) | 0x0081e000
+    wnonce = next(i for i in range(1 << 22) if int.from_bytes(sha256d(build_header(wjob, wrv, i, wen))[::-1], "big") <= bits_target(int(wjob[6], 16)))
+    rid = w.send("mining.submit", [MINER_ADDR + ".wide", wjob[0], wen[len(wen) - rs["result"][2]:].hex(), wjob[7], f"{wnonce:08x}", f"{wrv & 0x1fffe000:08x}"])
+    m = await w.read()
+    while m.get("id") != rid: m = await w.read()
+    h.check("a share that rolls the slice bits is accepted", m["result"] is True, str(m))
+    late = await Client().open()
+    await late.request("mining.subscribe", ["weird-miner/1.0"])
+    r = await late.request("mining.configure", [["version-rolling"], {"version-rolling.mask": "1fffe000", "version-rolling.min-bit-count": 16}])
+    h.check("a miner without extranonce mode is not given the slice bits", r["result"].get("version-rolling") is False, str(r["result"]))
+
     N = 60
     clients = [await Client().open() for _ in range(N)]
     for i, cl in enumerate(clients):
