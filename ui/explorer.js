@@ -146,7 +146,7 @@ function renderStrip() {
   const conf = view.blocks.concat((view.older || []).filter((b) => b.height < low)).map((b) => tile('conf', b)).join('');
   const el = $('#strip');
   const keep = el.scrollLeft;
-  const before = new Map([...el.querySelectorAll('.tile[href], .tile[data-sel], .tipcol')].map((n) => [n.getAttribute('href') || n.dataset.sel || 'tip', n.offsetLeft]));
+  const before = new Map([...el.querySelectorAll('.tile[href], .tile[data-sel], .tipcol')].map((n) => [n.getAttribute('href') || n.dataset.sel || 'tip', n.getBoundingClientRect().left - el.getBoundingClientRect().left + el.scrollLeft - el.clientLeft]));
   el.innerHTML = rest + proj + tipcol + conf;
   paint(el);
   if (!view.centered) {
