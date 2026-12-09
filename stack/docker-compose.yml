@@ -8,7 +8,7 @@ services:
       context: ../docker/node
       args:
         ELEKTRON_REPO: ${ELEKTRON_REPO:-https://github.com/kutlusoy/elektron-net.git}
-        ELEKTRON_REF: ${ELEKTRON_REF:-photonpool}
+        ELEKTRON_REF: ${ELEKTRON_REF:-main}
     restart: unless-stopped
     ports:
       - "8333:8333"                    # P2P, public. RPC (8332) is never published.

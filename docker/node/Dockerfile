@@ -1,8 +1,7 @@
-# Elektron Net node built from source. ELEKTRON_REF is the branch "photonpool" (it contains the getattestationbatch RPC) until that code is on main;
-# then switch it to main. Use a tag or commit for reproducible builds.
+# Elektron Net node built from source. ELEKTRON_REF is a branch, tag or commit of ELEKTRON_REPO (default main, e.g. DOAPQ for the post-quantum node).
 FROM debian:bookworm-slim AS build
 ARG ELEKTRON_REPO=https://github.com/kutlusoy/elektron-net.git
-ARG ELEKTRON_REF=photonpool
+ARG ELEKTRON_REF=main
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential cmake pkgconf python3 git \
         libevent-dev libboost-dev libsqlite3-dev ca-certificates \

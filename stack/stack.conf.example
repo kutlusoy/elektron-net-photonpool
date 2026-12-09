@@ -29,9 +29,8 @@ EXPLORER_URL=https://mempool.elektron-net.org
 # Options: an https git URL. Default https://github.com/kutlusoy/elektron-net.git
 ELEKTRON_REPO=https://github.com/kutlusoy/elektron-net.git
 # Branch, tag or commit of the node to build.
-# Options: letters, digits and . _ / - (a branch such as main, a tag, or a commit). Default photonpool: that branch of elektron-net contains the
-# getattestationbatch RPC (switch to main once it is merged there).
-ELEKTRON_REF=photonpool
+# Options: letters, digits and . _ / - (a branch such as main or DOAPQ, a tag, or a commit). Default main.
+ELEKTRON_REF=main
 
 # --- Pool wallet (on the node) ---
 # Options: letters, digits, - and _. Default pool.

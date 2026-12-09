@@ -100,7 +100,7 @@ vout[3..] extra_outputs, verbatim, last
 
 ### 3.5 As built: the `photonpool` branch of the node
 
-The RPC is part of the branch `photonpool` of `elektron-net` (see `doc-elektron/guideline-attestation-batch-rpc.md` there and the functional test `test/functional/rpc_getattestationbatch.py`). It is always available and does no work unless it is called. The Docker setups of this repository build the node from that branch (`ELEKTRON_REF=photonpool`); when the code is merged to `main`, change `ELEKTRON_REF` back to `main`. `test/photonpool-node.patch` is the diff of the source changes of that branch against `main`; `test/check_patch_scope.py` checks on it that only lines are added and that no consensus code is touched.
+The RPC is part of the branch `photonpool` of `elektron-net` (see `doc-elektron/guideline-attestation-batch-rpc.md` there and the functional test `test/functional/rpc_getattestationbatch.py`). It is always available and does no work unless it is called. The code is part of `main`; the Docker setups build the node from the branch `ELEKTRON_REF` (default `main`). `test/photonpool-node.patch` is the diff of the source changes of that branch against `main`; `test/check_patch_scope.py` checks on it that only lines are added and that no consensus code is touched.
 
 The change adds three functions and one RPC and changes no existing code path of the node:
 

@@ -12,7 +12,7 @@
 
 `photond` is a headless pool daemon: it follows your Elektron Net node, builds attested block candidates, serves Stratum V1 to miners and exposes a read-only admin API with a terminal-style web UI.
 
-**Status:** the pool offers solo (direct coinbase payout, no fee), PPLNS and PPS side by side, keeps a SQLite ledger, tracks block maturity and pays out through a node wallet, and serves a public pool page. All of this is tested on regtest against an unmodified node (see the `test/` directory). **Payouts start in dry-run mode** (`payout.dry_run = true`), so nothing is sent until you switch it off. Not tested yet: real ASIC hardware and firmware (the first test, a Bitaxe on mainnet, is described in [`doc-elektron/guideline-release-and-bitaxe-test.md`](doc-elektron/guideline-release-and-bitaxe-test.md)) and mainnet-scale load. The Docker setups build the node from the branch `photonpool` of `elektron-net`, which adds the `getattestationbatch` RPC (one call for all payout addresses, no consensus change); with a node that lacks it the pool asks once per payout address. Details: [`doc-elektron/guideline-payout-modes.md`](doc-elektron/guideline-payout-modes.md).
+**Status:** the pool offers solo (direct coinbase payout, no fee), PPLNS and PPS side by side, keeps a SQLite ledger, tracks block maturity and pays out through a node wallet, and serves a public pool page. All of this is tested on regtest against an unmodified node (see the `test/` directory). **Payouts start in dry-run mode** (`payout.dry_run = true`), so nothing is sent until you switch it off. Not tested yet: real ASIC hardware and firmware (the first test, a Bitaxe on mainnet, is described in [`doc-elektron/guideline-release-and-bitaxe-test.md`](doc-elektron/guideline-release-and-bitaxe-test.md)) and mainnet-scale load. The Docker setups build the node from the branch `main` of `elektron-net` by default (set `ELEKTRON_REF`, for example to `DOAPQ`, to build another branch); the node offers the `getattestationbatch` RPC (one call for all payout addresses, no consensus change), with a node that lacks it the pool asks once per payout address. Details: [`doc-elektron/guideline-payout-modes.md`](doc-elektron/guideline-payout-modes.md).
 
 ## 1a. Which way to install?
 
@@ -89,7 +89,7 @@ What the compose file does:
 | `node` | Elektron Net node, config in `docker/elektron.conf`, data in the volume `node-data` | `8333` public. RPC `8332` stays inside the Docker network. |
 | `photond` | Pool daemon, config from `./photond.toml` | `3333` public, `8081` on `127.0.0.1` only |
 
-The pool authenticates to the node with the RPC cookie in the shared volume, so no password has to be configured. The node is built from the branch `photonpool` of `elektron-net` (it contains the `getattestationbatch` RPC); to pin a node version or to switch to `main` later, set `ELEKTRON_REF` (tag or branch) in `docker-compose.yml`.
+The pool authenticates to the node with the RPC cookie in the shared volume, so no password has to be configured. The node is built from the branch `main` of `elektron-net`. To build another branch, tag or commit (for example `DOAPQ`), set `ELEKTRON_REF` in the shell or in a `.env` file next to `docker-compose.yml`: `ELEKTRON_REF=DOAPQ docker compose up -d --build`. `ELEKTRON_REPO` sets the repository.
 
 Update:
 
@@ -105,7 +105,7 @@ Stop: `docker compose down` (keeps the blockchain volume). Remove everything inc
 
 ### 4.1 Node
 
-Install and sync an Elektron Net node as described in the [`elektron-net`](https://github.com/kutlusoy/elektron-net) repository. Until the `getattestationbatch` RPC is on its `main` branch, build the node from the branch `photonpool` (`git clone --branch photonpool https://github.com/kutlusoy/elektron-net.git`); with it the pool asks the node once per tip for all payout addresses, with an older node once per payout address. A minimal `~/.elektron/elektron.conf` for the pool:
+Install and sync an Elektron Net node as described in the [`elektron-net`](https://github.com/kutlusoy/elektron-net) repository. Build the node from the branch `main` or any branch that has the `getattestationbatch` RPC (for example `git clone --branch DOAPQ https://github.com/kutlusoy/elektron-net.git`); with it the pool asks the node once per tip for all payout addresses, with an older node once per payout address. A minimal `~/.elektron/elektron.conf` for the pool:
 
 ```ini
 server=1
@@ -178,7 +178,7 @@ All options with comments are in [`photond.example.toml`](photond.example.toml) 
 | `ledger.stats_keep_days` | Days of pool statistics (one sample per minute, about 6 MB for 60 days) that the public page draws its history from; older samples are deleted (default 60) |
 | `ledger.device_history_minutes` | The history by device type (Bitaxe, NerdMiner, ...) is stored once per this many minutes (default 5, about 70 bytes per device type and sample) |
 | `pool.spot_check` | Candidates per epoch validated against the node |
-| `pool.autoscale_candidates`, `pool.min_candidates` | The pool uses only as many of its payout addresses (candidates) as the work demand needs and grows or shrinks by itself (default on, at least 16). Every candidate offers 960 work units per epoch; a Bitaxe uses about 100 per epoch. With many miners provision enough addresses (`payout.wallet_addresses`, the Docker stack default is 512) and use a node with the `getattestationbatch` RPC (branch `photonpool`, the Docker default) |
+| `pool.autoscale_candidates`, `pool.min_candidates` | The pool uses only as many of its payout addresses (candidates) as the work demand needs and grows or shrinks by itself (default on, at least 16). Every candidate offers 960 work units per epoch; a Bitaxe uses about 100 per epoch. With many miners provision enough addresses (`payout.wallet_addresses`, the Docker stack default is 512) and use a node with the `getattestationbatch` RPC (branch `main`, the Docker default) |
 | `pool.backend` | `auto` (default): batch attestation when the node has the `getattestationbatch` RPC, else one `getblocktemplate` call per address; `batch`, `gbt` force one |
 | `stratum.listen`, `stratum.initial_difficulty`, `stratum.share_secs` | Miner port, starting difficulty, target seconds per share |
 | `stratum.max_connections` | Upper bound for sockets |
@@ -286,13 +286,13 @@ docker compose ps
 docker compose logs -f photond
 ```
 
-The node is compiled again from the branch `photonpool` (a few minutes) and restarts briefly; miners reconnect by themselves. The log says `Wallet 'pool' is loaded` / `already encrypted` and `Reusing the wallet passphrase of the previous run`; if it says `Generated a wallet passphrase` or `Creating wallet` instead, stop and check that you are in the right directory.
+The node is compiled again from the branch set in `ELEKTRON_REF` (a few minutes) and restarts briefly; miners reconnect by themselves. The log says `Wallet 'pool' is loaded` / `already encrypted` and `Reusing the wallet passphrase of the previous run`; if it says `Generated a wallet passphrase` or `Creating wallet` instead, stop and check that you are in the right directory.
 
 Never run `docker compose down -v`: `-v` deletes the volumes including the blockchain. `git pull` does not touch `stack.conf`, `photond.env`, `data/` or the generated files, they are ignored by git.
 
 ## 11. Photon gateway for farms with their own node (optional)
 
-Instead of mining on the pool's Stratum port, a farm can run its own node (built from the branch `photonpool` of `elektron-net`, which has the `getattestationbatch` RPC) and a gateway next to it. The block reward is then split in the coinbase between all Photon miners, nobody holds anyone's funds, and the pool commits its accounting on chain. The pool enables the listener with `[photon] enabled = true` (see `photond.example.toml`); the farm copies `gateway.example.toml`, sets the pool's address and public key and its own payout address, and points the ASICs at the gateway's Stratum port:
+Instead of mining on the pool's Stratum port, a farm can run its own node (built from the branch `main` of `elektron-net`, which has the `getattestationbatch` RPC) and a gateway next to it. The block reward is then split in the coinbase between all Photon miners, nobody holds anyone's funds, and the pool commits its accounting on chain. The pool enables the listener with `[photon] enabled = true` (see `photond.example.toml`); the farm copies `gateway.example.toml`, sets the pool's address and public key and its own payout address, and points the ASICs at the gateway's Stratum port:
 
 ```bash
 photond gateway --gateway-config gateway.toml

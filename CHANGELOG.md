@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+Docker
+- The node branch is configurable and defaults to `main` (the former default `photonpool` does not exist in `elektron-net`, so the build failed). `ELEKTRON_REF` and `ELEKTRON_REPO` are read from `stack.conf` (stack installer) or from the environment (`docker-compose.yml`), for example `ELEKTRON_REF=DOAPQ` for the post-quantum node.
+
 Mempool explorer (`photond`, phase 1 of `doc-elektron/guideline-mempool-module.md`)
 - New service modes: `[service] mode = "pool" | "mempool" | "both"` (default `pool`). `mempool` runs the explorer alone: no wallet, no Stratum, no payouts and no operator listener, only `[node]`, `[pool] network`, `[public]` and `[explorer]` are read. `both` runs pool and explorer in one process.
 - New `[explorer]` section (`enabled`, `poll_ms`, `histogram_secs`, `rpc_max_concurrent`). The module has its own node connection, follows the tip and the mempool, and keeps an immutable snapshot with the mempool totals, a fee histogram and fee estimates (`estimatesmartfee`, minimum fee as fallback). It shares no lock with the pool.

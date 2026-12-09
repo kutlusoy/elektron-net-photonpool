@@ -1,12 +1,14 @@
 # Elektron Net node + photond pool.
 #   cp docker/photond.docker.toml photond.toml   (then set payout_addresses)
 #   docker compose up -d --build
+# Node branch, tag or commit: ELEKTRON_REF=DOAPQ docker compose up -d --build   (default main; ELEKTRON_REPO sets the repository)
 services:
   node:
     build:
       context: ./docker/node
       args:
-        ELEKTRON_REF: photonpool
+        ELEKTRON_REPO: ${ELEKTRON_REPO:-https://github.com/kutlusoy/elektron-net.git}
+        ELEKTRON_REF: ${ELEKTRON_REF:-main}
     restart: unless-stopped
     ports:
       - "8333:8333"          # P2P, public. RPC (8332) is never published.
