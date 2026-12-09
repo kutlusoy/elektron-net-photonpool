@@ -232,7 +232,7 @@ I18n.add('tr', 'Türkçe', {
  "OPS": "İŞLETİM",
  "the address index is switched off": "adres dizini kapalı",
  "not a valid address of this network": "bu ağın geçerli bir adresi değil",
- "gold outline: 8k WU or more, the size of a PQ payment": "altın çerçeve: 8k WU veya daha fazla, bir PQ ödemesinin boyutu",
+ "gold: 8k WU or more, the size of a PQ payment": "altın: 8k WU veya daha fazla, bir PQ ödemesinin boyutu",
  "post-quantum payments in this block": "bu bloktaki kuantum sonrası ödemeler",
  "PQ by output script": "çıktı betiğine göre PQ",
  "PQ by signature shape": "imza biçimine göre PQ",

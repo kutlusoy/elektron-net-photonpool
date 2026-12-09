@@ -44,18 +44,14 @@ window.Treemap = (() => {
     g.save();
     g.globalAlpha = Math.max(0, Math.min(1, a));
     if (glow > 0) { g.shadowColor = `hsl(${hue} 100% 70%)`; g.shadowBlur = 16 * glow; }
-    g.fillStyle = `hsl(${hue} 100% ${46 + 40 * glow}% / .85)`;
+    const heavy = r.it.a >= HEAVY;
+    g.fillStyle = heavy ? `hsl(44 100% ${50 + 30 * glow}% / .95)` : `hsl(${hue} 100% ${46 + 40 * glow}% / .85)`;
     g.fillRect(x + .5, y + .5, Math.max(0, w - 1), Math.max(0, h - 1));
     g.shadowBlur = 0;
     if (w > 5 && h > 5) {
-      g.strokeStyle = `hsl(${hue} 100% ${74 + 20 * glow}% / .75)`;
+      g.strokeStyle = heavy ? `hsl(48 100% ${80 + 15 * glow}% / .9)` : `hsl(${hue} 100% ${74 + 20 * glow}% / .75)`;
       g.lineWidth = 1;
       g.strokeRect(x + 1, y + 1, w - 2, h - 2);
-    }
-    if (r.it.a >= HEAVY && w > 4 && h > 4) {
-      g.strokeStyle = '#ffc94d';
-      g.lineWidth = 1.5;
-      g.strokeRect(x + 1.5, y + 1.5, Math.max(0, w - 3), Math.max(0, h - 3));
     }
     g.restore();
   }

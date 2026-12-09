@@ -232,7 +232,7 @@ I18n.add('sv', 'Svenska', {
  "OPS": "DRIFT",
  "the address index is switched off": "adressindexet är avstängt",
  "not a valid address of this network": "inte en giltig adress i det här nätverket",
- "gold outline: 8k WU or more, the size of a PQ payment": "guldkant: 8k WU eller mer, storleken på en PQ-betalning",
+ "gold: 8k WU or more, the size of a PQ payment": "guld: 8k WU eller mer, storleken på en PQ-betalning",
  "post-quantum payments in this block": "postkvantbetalningar i det här blocket",
  "PQ by output script": "PQ efter utgångsskript",
  "PQ by signature shape": "PQ efter signaturform",

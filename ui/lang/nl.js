@@ -232,7 +232,7 @@ I18n.add('nl', 'Nederlands', {
  "OPS": "BEHEER",
  "the address index is switched off": "de adresindex staat uit",
  "not a valid address of this network": "geen geldig adres van dit netwerk",
- "gold outline: 8k WU or more, the size of a PQ payment": "gouden rand: 8k WU of meer, de grootte van een PQ-betaling",
+ "gold: 8k WU or more, the size of a PQ payment": "goud: 8k WU of meer, de grootte van een PQ-betaling",
  "post-quantum payments in this block": "post-quantum-betalingen in dit blok",
  "PQ by output script": "PQ per outputscript",
  "PQ by signature shape": "PQ per handtekeningvorm",

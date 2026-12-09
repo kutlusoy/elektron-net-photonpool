@@ -17,7 +17,7 @@ const TEMPLATE = () => `<div class="statusline" id="statusline" role="status" ar
         <div class="bctl"><button type="button" data-step="-1" aria-label="${esc(T('previous projected block'))}">&lt;</button><button type="button" data-step="1" aria-label="${esc(T('next projected block'))}">&gt;</button><span id="p-bstat"></span><a id="p-blink" href="/mempool-block/0">${esc(T('OPEN'))} &gt;</a></div>
         <div class="tmwrap"><canvas id="tm" aria-label="${esc(T('Transactions of the projected block, area is weight, color is fee rate'))}"></canvas></div>
         <div class="tip" id="p-tip" role="status"></div>
-        <div class="legend" aria-hidden="true"><span>${esc(T('cheap'))}</span><i></i><span>${esc(T('expensive'))}</span><b>${esc(T('gold outline: 8k WU or more, the size of a PQ payment'))}</b></div>
+        <div class="legend" aria-hidden="true"><span>${esc(T('cheap'))}</span><i></i><span>${esc(T('expensive'))}</span><b>${esc(T('gold: 8k WU or more, the size of a PQ payment'))}</b></div>
       </div></section>
       <section class="xb xp" data-pane="info" aria-label="${esc(T('Network'))}"><h2><span>${esc(T('NETWORK'))}</span></h2><div class="pb"><nav class="subtabs" id="subtabs">${[['fees', 'FEES'], ['epoch', 'DIFFICULTY'], ['halving', 'HALVING'], ['chain', 'CHAIN']].map(([k, n]) => `<button type="button" data-itab="${k}">${esc(T(n))}</button>`).join('')}</nav><div id="p-info"></div></div></section>
     </div>

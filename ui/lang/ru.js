@@ -232,7 +232,7 @@ I18n.add('ru', 'Русский', {
  "OPS": "ЭКСПЛУАТАЦИЯ",
  "the address index is switched off": "индекс адресов выключен",
  "not a valid address of this network": "не является допустимым адресом этой сети",
- "gold outline: 8k WU or more, the size of a PQ payment": "золотая рамка: 8k WU и больше, размер платежа PQ",
+ "gold: 8k WU or more, the size of a PQ payment": "золотой: 8k WU и больше, размер платежа PQ",
  "post-quantum payments in this block": "постквантовые платежи в этом блоке",
  "PQ by output script": "PQ по скрипту выхода",
  "PQ by signature shape": "PQ по форме подписи",

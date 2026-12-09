@@ -232,7 +232,7 @@ I18n.add('el', 'Ελληνικά', {
  "OPS": "ΛΕΙΤΟΥΡΓΙΕΣ",
  "the address index is switched off": "το ευρετήριο διευθύνσεων είναι απενεργοποιημένο",
  "not a valid address of this network": "δεν είναι έγκυρη διεύθυνση αυτού του δικτύου",
- "gold outline: 8k WU or more, the size of a PQ payment": "χρυσό περίγραμμα: 8k WU ή περισσότερο, το μέγεθος μιας πληρωμής PQ",
+ "gold: 8k WU or more, the size of a PQ payment": "χρυσό: 8k WU ή περισσότερο, το μέγεθος μιας πληρωμής PQ",
  "post-quantum payments in this block": "μετα-κβαντικές πληρωμές σε αυτό το μπλοκ",
  "PQ by output script": "PQ ανά σενάριο εξόδου",
  "PQ by signature shape": "PQ ανά μορφή υπογραφής",

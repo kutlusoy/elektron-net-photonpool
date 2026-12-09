@@ -232,7 +232,7 @@ I18n.add('pl', 'Polski', {
  "OPS": "OPERACJE",
  "the address index is switched off": "indeks adresów jest wyłączony",
  "not a valid address of this network": "to nie jest prawidłowy adres tej sieci",
- "gold outline: 8k WU or more, the size of a PQ payment": "złota ramka: 8k WU lub więcej, rozmiar płatności PQ",
+ "gold: 8k WU or more, the size of a PQ payment": "złoty: 8k WU lub więcej, rozmiar płatności PQ",
  "post-quantum payments in this block": "płatności postkwantowe w tym bloku",
  "PQ by output script": "PQ wg skryptu wyjścia",
  "PQ by signature shape": "PQ wg kształtu podpisu",

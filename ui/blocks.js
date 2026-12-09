@@ -615,7 +615,7 @@ Views.mblock = (() => {
       ${Ex.searchHtml()}
       <div id="m-head"></div>
       <section class="xb xw" aria-label="${esc(T('Projected block'))}">${h2('TRANSACTIONS', 'area is weight, color is fee rate')}<div class="pbk"><div class="tmwrap big"><canvas id="m-tm" aria-label="${esc(T('Transactions of the projected block, area is weight, color is fee rate'))}"></canvas></div><div class="tip" id="m-tip" role="status"></div>
-        <div class="legend" aria-hidden="true"><span>${esc(T('cheap'))}</span><i></i><span>${esc(T('expensive'))}</span><b>${esc(T('gold outline: 8k WU or more, the size of a PQ payment'))}</b></div></div></section>
+        <div class="legend" aria-hidden="true"><span>${esc(T('cheap'))}</span><i></i><span>${esc(T('expensive'))}</span><b>${esc(T('gold: 8k WU or more, the size of a PQ payment'))}</b></div></div></section>
       <section class="xb xw" aria-label="${esc(T('Highest fee rates'))}">${h2('HIGHEST FEE RATES', 'first 50 transactions')}<div id="m-list"></div></section>
     </main>`;
 
