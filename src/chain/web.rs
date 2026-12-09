@@ -64,7 +64,6 @@ pub fn routes(chain: Arc<Chain>) -> Router {
             Json(c.pq_blocks(from).await)
         }))
         .route("/api/v1/pool-registry/report", post(pool_report))
-        .merge(compat_routes())
         .route("/explorer/v1/export/graphs.csv", get(|State(c): State<Arc<Chain>>, Query(q): Query<HashMap<String, String>>| async move {
             let r = q.get("range").map(String::as_str).unwrap_or("1d").to_string();
             csv_file(&format!("graphs-{r}.csv"), c.export_graphs(&r).await)
@@ -182,6 +181,10 @@ fn text_error(r: Result<String, DetailError>) -> Response {
 }
 
 /// The mempool.space compatible subset (`/api/...`), see `compat.rs`.
+pub fn compat(chain: Arc<Chain>) -> Router {
+    compat_routes().with_state(chain)
+}
+
 fn compat_routes() -> Router<Arc<Chain>> {
     use super::compat as k;
     type S = State<Arc<Chain>>;
@@ -528,7 +531,8 @@ pub async fn serve_standalone(cfg: Config, chain: Arc<Chain>) -> Result<()> {
     let music = crate::music::dir(&cfg.api.music_dir, &cfg.api.ui_dir);
     let playlist = music.clone();
     let gate = Gate { limiter: Arc::new(Limiter::new(cfg.public.rate_per_min)), trust_proxy: cfg.public.trust_proxy };
-    let app = routes(chain)
+    let app = routes(chain.clone())
+        .merge(compat(chain))
         .merge(crate::public::assets(&cfg.api.ui_dir, &["/", "/block/*id", "/tx/*txid", "/blocks", "/mempool-block/*n", "/address/*addr", "/mining", "/graphs", "/rbf", "/difficulty", "/broadcast", "/api-docs", "/alerts"]))
         .route("/music/playlist.json", get(move || crate::music::playlist_response(playlist.clone())))
         .nest_service("/music", crate::music::files(music))

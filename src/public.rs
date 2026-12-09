@@ -110,7 +110,7 @@ async fn public_events(State(st): State<St>, Query(q): Query<SinceQ>) -> Json<Va
 
 pub fn router(pool: Arc<Pool>, chain: Option<Arc<crate::chain::Chain>>) -> Router {
     let st = St { limiter: Arc::new(Limiter::new(pool.cfg.public.rate_per_min)), pool: pool.clone() };
-    let explorer = chain.map(crate::chain::web::routes).unwrap_or_default();
+    let explorer = chain.map(|c| crate::chain::web::routes(c.clone()).merge(crate::chain::web::compat(c))).unwrap_or_default();
     Router::new()
         .merge(data_routes())
         .route("/api/pool/identity/confirm", get(identity_confirm))
