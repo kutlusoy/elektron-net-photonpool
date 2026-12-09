@@ -431,5 +431,6 @@ I18n.add('el', 'Ελληνικά', {
  "WATCH": "ΠΑΡΑΚΟΛΟΥΘΗΣΗ",
  "WATCHING": "ΠΑΡΑΚΟΛΟΥΘΕΙ",
  "balance (node)": "υπόλοιπο (κόμβος)",
- "indexed balance": "υπόλοιπο ευρετηρίου"
+ "indexed balance": "υπόλοιπο ευρετηρίου",
+ "the newest {n} of {m} unspent outputs are listed": "τα νεότερα {n} από {m} ανεκτέλεστα outputs"
 });

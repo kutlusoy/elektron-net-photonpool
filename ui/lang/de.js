@@ -431,5 +431,6 @@ I18n.add('de', 'Deutsch', {
  "WATCH": "BEOBACHTEN",
  "WATCHING": "BEOBACHTET",
  "balance (node)": "Guthaben (Node)",
- "indexed balance": "Guthaben laut Index"
+ "indexed balance": "Guthaben laut Index",
+ "the newest {n} of {m} unspent outputs are listed": "die neuesten {n} von {m} unverbrauchten Ausgaben"
 });

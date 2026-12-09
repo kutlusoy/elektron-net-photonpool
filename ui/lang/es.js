@@ -431,5 +431,6 @@ I18n.add('es', 'Español', {
  "WATCH": "VIGILAR",
  "WATCHING": "VIGILANDO",
  "balance (node)": "saldo (nodo)",
- "indexed balance": "saldo del índice"
+ "indexed balance": "saldo del índice",
+ "the newest {n} of {m} unspent outputs are listed": "las {n} salidas no gastadas más recientes de {m}"
 });

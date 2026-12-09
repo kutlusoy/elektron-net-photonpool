@@ -431,5 +431,6 @@ I18n.add('pl', 'Polski', {
  "WATCH": "OBSERWUJ",
  "WATCHING": "OBSERWUJĘ",
  "balance (node)": "saldo (węzeł)",
- "indexed balance": "saldo z indeksu"
+ "indexed balance": "saldo z indeksu",
+ "the newest {n} of {m} unspent outputs are listed": "najnowsze {n} z {m} niewydanych wyjść"
 });

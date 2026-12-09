@@ -74,5 +74,15 @@ with Harness("step17") as h:
         h.check("the public listener serves fee estimates", get(PUBLIC, "/api/v1/fees/recommended")[0] == 200)
         h.check("the admin listener does not serve the compatibility paths", get(ADMIN, "/api/v1/fees/recommended")[0] == 404)
         h.check("the admin listener keeps the native explorer API", get(ADMIN, "/explorer/v1/info")[0] == 200)
+        best = None
+        a = encode_segwit_address("rbe", 0, list(prog(1)))
+        h.node.rpc("generatetodescriptor", 3, f"addr({a})")
+        last = None
+        for _ in range(100):
+            last = get(ADMIN, f"/explorer/v1/address/{a}/check")
+            if last[0] == 200 and last[1]["node"]["nUtxo"] > 0: best = last[1]; break
+            time.sleep(0.3)
+        h.check("the node scan lists the unspent outputs of an address", bool(best) and len(best["unspents"]) == min(best["node"]["nUtxo"], 100) and all(k in best["unspents"][0] for k in ("txid", "n", "value", "height")), str(last)[:160])
+        h.check("the scan balance is the sum of its outputs", bool(best) and (best["node"]["nUtxo"] > 100 or sum(u["value"] for u in best["unspents"]) == best["node"]["balance"]))
     finally:
         d.terminate(); d.wait(timeout=10)

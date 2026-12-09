@@ -54,6 +54,7 @@ Pool (`photond`)
 - Blocks strip of the explorer: drag with the mouse to scroll (no scrollbar), older blocks load automatically at the end of the strip, and every confirmed block shows its pool line ("Unknown" until the registry names it); the strip refreshes its pool names every 30 s.
 - Offline installs: blocks found by the pool running in the same photond are named from its own ledger (the registry name, else `[public] name`), so the explorer shows "Photon Pool" without any registry access. Other pools still need the registry.
 - The top navigation and status line say "MININGPOOL" instead of "POOL".
+- Address page: the list of unspent outputs also comes from the node scan (newest 100, complete while the index is still being built). `/explorer/v1/address/:addr/check` returns them as `unspents`. Test: `test/step17_service_both.py`.
 - Address page: the balance is read from the node's set of unspent outputs (`scantxoutset`), so it is complete while the index is still being built; the indexed balance is shown beside it when the two differ.
 - Fixed the maximize view of the pool, engine and miner pages (blank screen): the mempool depth bar of the explorer used the CSS class `depth`, which also marks the maximized grid, so the grid collapsed to 18 px.
 - Hash rate and difficulty chart also on the difficulty page and as a HASH RATE tab of the dashboard network pane; every line chart (graphs, mining, difficulty) shows a mouse-over box with time and value.

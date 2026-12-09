@@ -576,8 +576,11 @@ impl Chain {
         let node = (lep(&res["total_amount"]).unwrap_or(0), res["unspents"].as_array().map_or(0, |u| u.len() as u64), res["height"].as_u64().unwrap_or(0));
         let index = (idx["balance"].as_i64().unwrap_or(0), idx["nUtxo"].as_i64().unwrap_or(0), state.high);
         let verdict = scan_verdict(node, index, state.complete());
+        let mut unspents: Vec<Value> = res["unspents"].as_array().into_iter().flatten().filter_map(|u| Some(json!({"txid": u["txid"], "n": u["vout"], "value": lep(&u["amount"])?, "height": u["height"]}))).collect();
+        unspents.sort_by_key(|u| std::cmp::Reverse(u["height"].as_u64().unwrap_or(0)));
+        unspents.truncate(UTXO_LIMIT);
         let v = json!({"verdict": verdict, "node": {"balance": node.0, "nUtxo": node.1, "height": node.2}, "index": {"balance": index.0, "nUtxo": index.1, "to": index.2, "from": state.low},
-                       "difference": node.0 - index.0});
+                       "difference": node.0 - index.0, "unspents": unspents});
         if st.cache.len() >= SCAN_CACHE_MAX {
             st.cache.remove(0);
         }

@@ -620,11 +620,17 @@ Views.address = (() => {
     btn.disabled = false;
   }
 
-  async function utxos() {
-    try {
-      const u = await get(`/address/${encodeURIComponent(addr)}/utxos`);
+  function renderUtxos(u, total) {
       $('#a-usec').hidden = !u.length;
       $('#a-utxos').innerHTML = `<table class="xt"><thead><tr><th>${esc(T('output'))}</th><th>${esc(T('block'))}</th><th>${esc(T('value'))}</th></tr></thead><tbody>${u.map((o) => `<tr><td data-label="${esc(T('output'))}"><a href="/tx/${esc(o.txid)}">${esc(short(o.txid, 10, 8))}:${esc(o.n)}</a></td><td data-label="${esc(T('block'))}"><a href="/block/${esc(o.height)}">${num(o.height)}</a></td><td data-label="${esc(T('value'))}">${amt(o.value)}</td></tr>`).join('')}</tbody></table>`;
+      if (total && total > u.length) $('#a-utxos').insertAdjacentHTML('beforeend', `<p class="dim">${esc(T('the newest {n} of {m} unspent outputs are listed', { n: num(u.length), m: num(total) }))}</p>`);
+  }
+
+  async function utxos() {
+    if (nodeBal && nodeBal.unspents) return;
+    try {
+      const u = await get(`/address/${encodeURIComponent(addr)}/utxos`);
+      renderUtxos(u, null);
     } catch (_) { /* the list is optional */ }
   }
 
@@ -634,6 +640,7 @@ Views.address = (() => {
   async function nodeBalance() {
     try {
       nodeBal = await get(`/address/${encodeURIComponent(addr)}/check`);
+      if (nodeBal.unspents) renderUtxos(nodeBal.unspents, nodeBal.node.nUtxo);
       if (lastA) { summary(lastA); status(lastA); }
     } catch (_) { /* the index figure stays */ }
   }

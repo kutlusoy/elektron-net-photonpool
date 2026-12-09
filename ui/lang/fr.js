@@ -431,5 +431,6 @@ I18n.add('fr', 'Français', {
  "WATCH": "SURVEILLER",
  "WATCHING": "SURVEILLANCE",
  "balance (node)": "solde (nœud)",
- "indexed balance": "solde de l'index"
+ "indexed balance": "solde de l'index",
+ "the newest {n} of {m} unspent outputs are listed": "les {n} sorties non dépensées les plus récentes sur {m}"
 });

@@ -431,5 +431,6 @@ I18n.add('tr', 'Türkçe', {
  "WATCH": "İZLE",
  "WATCHING": "İZLENİYOR",
  "balance (node)": "bakiye (düğüm)",
- "indexed balance": "dizin bakiyesi"
+ "indexed balance": "dizin bakiyesi",
+ "the newest {n} of {m} unspent outputs are listed": "{m} harcanmamış çıktıdan en yeni {n} tanesi"
 });

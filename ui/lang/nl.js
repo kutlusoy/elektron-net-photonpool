@@ -431,5 +431,6 @@ I18n.add('nl', 'Nederlands', {
  "WATCH": "VOLGEN",
  "WATCHING": "VOLGT",
  "balance (node)": "saldo (node)",
- "indexed balance": "saldo volgens index"
+ "indexed balance": "saldo volgens index",
+ "the newest {n} of {m} unspent outputs are listed": "de nieuwste {n} van {m} niet-bestede outputs"
 });

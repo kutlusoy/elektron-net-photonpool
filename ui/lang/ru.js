@@ -431,5 +431,6 @@ I18n.add('ru', 'Русский', {
  "WATCH": "СЛЕДИТЬ",
  "WATCHING": "СЛЕЖУ",
  "balance (node)": "баланс (узел)",
- "indexed balance": "баланс по индексу"
+ "indexed balance": "баланс по индексу",
+ "the newest {n} of {m} unspent outputs are listed": "новейшие {n} из {m} непотраченных выходов"
 });
