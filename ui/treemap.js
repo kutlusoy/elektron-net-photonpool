@@ -6,7 +6,13 @@ window.Treemap = (() => {
   function layout(items, W, H, cap) {
     const sum = items.reduce((s, i) => s + i.a, 0);
     if (!sum || W <= 0 || H <= 0) return [];
-    const k = (W * H) / Math.max(sum, cap || 0), rects = [];
+    if (cap > sum) {
+      const area = (W * H * sum) / cap;
+      let h2 = Math.min(H, Math.sqrt(area)), w2 = area / h2;
+      if (w2 > W) { w2 = W; h2 = area / W; }
+      W = w2; H = h2;
+    }
+    const k = (W * H) / sum, rects = [];
     const nodes = items.map((it) => ({ it, A: it.a * k }));
     let x = 0, y = 0, w = W, h = H, row = [], i = 0;
     const worst = (r, side) => {
