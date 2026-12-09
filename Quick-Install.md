@@ -252,11 +252,37 @@ cp stack.conf.example stack.conf      # set at least DOMAIN, optionally POOL_NAM
 ./install.sh
 ```
 
-**Windows:** a double click on `install.sh` opens it in a text editor, the script needs Bash. Install Docker Desktop (WSL integration on) and run the commands above in a WSL terminal, best in a clone inside the WSL file system (`~/`), not under `/mnt/c`. Alternatively use Git Bash: `bash install.sh`. A checkout with Windows line endings is handled by `.gitattributes` (LF for `*.sh`).
+**Windows:** follow [section 10.3](#103-windows-docker-desktop-and-wsl). The script needs Bash, so a double click on `install.sh` only opens a text editor.
 
 The script generates the node and pool configuration, creates and encrypts the wallet (with a generated passphrase and a private-descriptor backup), starts the stack and writes `stack/CREDENTIALS.txt`. Payouts start in dry-run mode.
 
 By default all three modes are active (`DEFAULT_MODE=solo`, `STRATUM_PORT=3333`, `PORT_PPLNS=3334`, `PORT_PPS=3335`, `PPS_ENABLED=true`): port 3333 pays solo, 3334 PPLNS and 3335 PPS. Without a `stack.conf` the script also uses `DOMAIN=phtn.space`, `CADDY_EMAIL=ali@kutlusoy.com` and `EXPLORER_URL=https://mempool.elektron-net.org`; change them in `stack.conf` for another pool. Only the main port lets a miner choose another mode with `m=solo|pplns|pps` in the password. Re-run `./install.sh` after changing `stack.conf`. Updating: see [10.2](#102-update-the-complete-stack). Make the DNS record of `DOMAIN` point to the server before the first run so HTTPS can be issued. Details: [`doc-elektron/guideline-docker-stack.md`](doc-elektron/guideline-docker-stack.md).
+
+### 10.3 Windows (Docker Desktop and WSL)
+
+The installer is a Bash script. On Windows it runs inside WSL (Ubuntu) with Docker Desktop; nothing is double clicked.
+
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and WSL with Ubuntu (PowerShell as administrator: `wsl --install -d Ubuntu`, restart, create the Ubuntu user).
+2. In Docker Desktop open Settings, Resources, WSL integration: switch on the integration for Ubuntu and press Apply.
+3. Give Docker enough memory for the node build (at least 6 GB; Settings, Resources, or `memory=` in `%UserProfile%\.wslconfig`).
+4. Open PowerShell and start Ubuntu: `wsl -d Ubuntu`. The prompt changes to Bash.
+5. Check Docker from inside Ubuntu: `docker version` and `docker compose version` must both print a server and a version.
+6. Clone into the Linux file system (`~`), not under `/mnt/c`: slower there, and the data directories need Linux ownership.
+
+```bash
+cd ~
+git clone --branch mempool https://github.com/kutlusoy/elektron-net-photonpool.git
+cd elektron-net-photonpool/stack
+cp stack.conf.example stack.conf
+nano stack.conf          # save with Ctrl+O, Enter, leave with Ctrl+X
+bash install.sh
+```
+
+For a local test set `DOMAIN=` and `CADDY_EMAIL=` empty (no HTTPS), `EXPLORER_URL=http://127.0.0.1:8082` and, to build the post-quantum node, `ELEKTRON_REF=DOAPQ`. The first run compiles the node and takes several minutes. The page is then on `http://127.0.0.1:8082` in the Windows browser. With `SERVICE=both` or `pool` photond serves it once the node has synced; `SERVICE=mempool` answers at once.
+
+The credentials (wallet passphrase, backup path) are written to `stack/CREDENTIALS.txt`; keep them offline. Run the commands of section 10.2 in the same Ubuntu terminal for updates; `exit` returns to PowerShell. Git Bash works too (`bash install.sh`), but the file ownership of `data/` may need a manual fix there.
+
+Without the installer, the explorer alone starts from PowerShell in the repository root: `Copy-Item docker\photond.mempool.docker.toml photond.mempool.toml`, `$env:ELEKTRON_REF = "DOAPQ"`, `docker compose --profile explorer up -d --build node explorer` (page on `http://127.0.0.1:8083`).
 
 ### 10.1a Show your pool as the block finder (registry)
 
