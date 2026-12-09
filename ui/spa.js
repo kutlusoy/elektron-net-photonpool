@@ -65,6 +65,7 @@ window.SPA = (() => {
       document.querySelectorAll('[data-t]').forEach((a) => { if (!a.dataset.en) a.dataset.en = a.textContent; a.textContent = window.T ? T(a.dataset.en) : a.dataset.en; });
       document.title = pageTitle(name === 'pool' ? (modules.explorer ? 'Pool' : '') : name === 'mempool' ? 'Mempool' : name === 'block' ? 'Block' : name === 'blocks' ? 'Blocks' : name === 'mining' ? 'Mining' : name === 'graphs' ? 'Graphs' : name === 'rbf' ? 'Replaced transactions' : name === 'broadcast' ? 'Broadcast transaction' : name === 'apidocs' ? 'API' : name === 'alerts' ? 'Alerts' : name === 'difficulty' ? 'Difficulty and halving' : name === 'mblock' ? 'Projected block' : name === 'tx' ? 'Transaction' : name === 'address' ? 'Address' : name === 'engine' ? 'Engine' : name === 'ops' ? 'Operator' : 'Miner');
       Views[name].mount(r);
+      r.querySelectorAll('.pane > h2 > span, .pane > h2 > em').forEach((e) => { if (!e.children.length && !e.id) { if (!e.dataset.en) e.dataset.en = e.textContent; e.textContent = T(e.dataset.en); } });
       if (typeof Depth !== 'undefined') Depth.attach();
       cascade(r);
     };

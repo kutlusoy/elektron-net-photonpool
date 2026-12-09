@@ -4,7 +4,16 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pad = (s, n) => String(s).padEnd(n).slice(0, n);
 const lpad = (s, n) => String(s).padStart(n);
-const span = (cls, s) => `<span class="${cls}">${esc(s)}</span>`;
+const fitc = (t, n) => (t.length >= n ? t.slice(0, n - 1) : t);
+const padt = (s, n) => pad(fitc(tr(s), n), n);
+const tr = (s) => (window.T ? T(s) : s);
+// a label of a text pane: translated, and padded so the columns stay aligned (all labels of a pane are translated, so they share one width)
+const trl = (s) => {
+  if (typeof s !== 'string' || !window.I18n || I18n.lang === 'en') return s;
+  const m = /^([\s\S]*?)(\s*)$/.exec(s), t = T(m[1]);
+  return t === m[1] ? s : m[2].length ? t + ' '.repeat(Math.max(1, Math.max(s.length, 16) - t.length)) : t;
+};
+const span = (cls, s) => `<span class="${cls}">${esc(trl(s))}</span>`;
 const num = (n) => Math.round(n).toLocaleString('en-US');
 const pct = (x) => (x * 100).toFixed(1) + '%';
 const hms = (s) => { s = Math.max(0, Math.floor(s)); return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((v) => String(v).padStart(2, '0')).join(':'); };
@@ -87,8 +96,8 @@ const sortOf = (id, def, dir = -1) => SortS[id] || (SortS[id] = { k: def, d: dir
 function hdr(id, cols, def) {
   const s = sortOf(id, def);
   return cols.map(([k, label, w, right, d]) => {
-    const on = s.k === k, t = on ? (right ? (s.d > 0 ? '\u25b2' : '\u25bc') + label : label + (s.d > 0 ? '\u25b2' : '\u25bc')) : label;
-    return `<span class="th${on ? ' on' : ''}" data-s="${id}" data-k="${k}" data-d="${d || -1}" title="sort by ${esc(label.toLowerCase())}">${esc(right ? lpad(t, w) : pad(t, w))}</span>`;
+    const on = s.k === k, L = tr(label), t = on ? (right ? (s.d > 0 ? '\u25b2' : '\u25bc') + L : L + (s.d > 0 ? '\u25b2' : '\u25bc')) : L;
+    return `<span class="th${on ? ' on' : ''}" data-s="${id}" data-k="${k}" data-d="${d || -1}" title="${esc(tr('sort by'))} ${esc(tr(label).toLowerCase())}">${esc(right ? lpad(t, w) : pad(t.length >= w ? t.slice(0, w - 1) : t, w))}</span>`;
   }).join('');
 }
 function sortRows(id, rows, get, def) {
@@ -198,9 +207,9 @@ const everyText = (s) => (s % 3600 === 0 ? s / 3600 + ' h' : s % 60 === 0 ? s / 
 /* one line about the payout run: live or dry run, how often, when next */
 function payoutLine(po) {
   if (!po) return '';
-  if (!po.wallet) return 'no payout wallet';
-  if (po.dryRun) return 'dry run: payouts are calculated but nothing is sent';
-  return 'payout run every ' + everyText(po.intervalSecs) + (po.nextRunAt ? ', next in ' + until(po.nextRunAt) : '');
+  if (!po.wallet) return tr('no payout wallet');
+  if (po.dryRun) return tr('dry run: payouts are calculated but nothing is sent');
+  return tr('payout run every') + ' ' + everyText(po.intervalSecs) + (po.nextRunAt ? ', ' + tr('next in') + ' ' + until(po.nextRunAt) : '');
 }
 
 
@@ -208,7 +217,7 @@ function payoutLine(po) {
    the long server lists themselves and use pagerBar() for the bar */
 function pagerBar(attrs, off, shown, total, size) {
   const btn = (d, label, on) => (on ? `<a class="pgb" href="#" ${attrs} data-d="${d}">${label}</a>` : span('dim', label));
-  return `${span('dim', `${num(off + 1)}-${num(off + shown)} of ${num(total)}  `)}${btn(-1, '\u2039 newer', off > 0)}  ${btn(1, 'older \u203a', off + size < total)}`;
+  return `${span('dim', `${num(off + 1)}-${num(off + shown)} ${tr('of')} ${num(total)}  `)}${btn(-1, '\u2039 ' + tr('newer'), off > 0)}  ${btn(1, tr('older') + ' \u203a', off + size < total)}`;
 }
 const PgState = {};
 function pageRows(id, rows, size) {

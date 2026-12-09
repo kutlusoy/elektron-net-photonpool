@@ -105,7 +105,7 @@ const Neon = (() => {
         st.els[i].hd.setAttribute('cx', st.sx(pts[k].x)); st.els[i].hd.setAttribute('cy', st.sy(pts[k].y)); st.els[i].hd.style.opacity = 1;
         const row = html('', tip), sw = document.createElement('i'), v = document.createElement('b');
         sw.style.background = col(o.series[i].color || PAL[i % PAL.length]); v.textContent = fy(pts[k].y);
-        row.append(sw, `${o.series[i].name} `, v);
+        row.append(sw, `${tr(o.series[i].name)} `, v);
       });
       tip.style.opacity = 1;
       const left = px + 14 + tip.offsetWidth > st.W ? px - tip.offsetWidth - 14 : px + 14;
@@ -141,9 +141,9 @@ const Neon = (() => {
       return { el, label, fill, val };
     }, (e, r, i) => {
       const c = col(r.color || PAL[i % PAL.length]);
-      e.label.textContent = r.label; e.label.title = r.label; e.val.textContent = r.text ?? r.value;
+      e.label.textContent = tr(r.label); e.label.title = tr(r.label); e.val.textContent = r.text ?? r.value;
       e.fill.style.background = `linear-gradient(90deg, transparent, ${c})`; e.fill.style.color = c;
-      e.el.dataset.tip = `${r.label}: ${r.text ?? r.value}`;
+      e.el.dataset.tip = `${tr(r.label)}: ${r.text ?? r.value}`;
       nextFrame(() => { e.fill.style.width = `${Math.max(0.5, r.value / max * 100)}%`; });
     });
   }
@@ -157,7 +157,7 @@ const Neon = (() => {
     }, (e, r, i) => {
       const c = col(r.color || o.color || 'c1');
       e.bar.style.background = `linear-gradient(0deg, transparent, ${c})`; e.bar.style.color = c;
-      e.lab.textContent = r.label; e.el.dataset.tip = `${r.tip ?? r.label}: ${r.text ?? r.value}`;
+      e.lab.textContent = tr(r.label); e.el.dataset.tip = `${r.tip ?? tr(r.label)}: ${r.text ?? r.value}`;
       nextFrame(() => { e.bar.style.height = `${Math.max(1, r.value / max * 100)}%`; });
     });
   }
@@ -173,7 +173,7 @@ const Neon = (() => {
       host._donut = { c, mid, sub, segs: new Map(), legend: html('nleg', host) };
     }
     const d = host._donut, C = 2 * Math.PI * 44, total = parts.reduce((a, p) => a + p.value, 0) || 1;
-    const show = (p) => { d.mid.textContent = p ? `${(p.value / total * 100).toFixed(p.value / total < 0.1 ? 1 : 0)}%` : (o.big ?? ''); d.mid.style.fontSize = Math.min(15, 62 / (Math.max(1, d.mid.textContent.length) * 0.62)) + 'px'; d.sub.textContent = p ? p.label : (o.sub ?? ''); d.c.classList.toggle('hov', !!p); d.segs.forEach((e) => e.circle.classList.toggle('on', !!p && e.key === p.key)); };
+    const show = (p) => { d.mid.textContent = p ? `${(p.value / total * 100).toFixed(p.value / total < 0.1 ? 1 : 0)}%` : (o.big ?? ''); d.mid.style.fontSize = Math.min(15, 62 / (Math.max(1, d.mid.textContent.length) * 0.62)) + 'px'; d.sub.textContent = p ? tr(p.label) : tr(o.sub ?? ''); d.c.classList.toggle('hov', !!p); d.segs.forEach((e) => e.circle.classList.toggle('on', !!p && e.key === p.key)); };
     let cum = 0; const keep = new Set();
     parts.forEach((p, i) => {
       const key = p.key ?? p.label; keep.add(key); p.key = key;
@@ -187,7 +187,7 @@ const Neon = (() => {
       e.p = p;
       const c = col(p.color || PAL[i % PAL.length]), len = p.value / total * C;
       e.circle.style.stroke = c; e.circle.style.color = c;
-      e.row.querySelector('i').style.background = c; e.row.querySelector('span').textContent = p.label; e.row.querySelector('b').textContent = p.text ?? p.value;
+      e.row.querySelector('i').style.background = c; e.row.querySelector('span').textContent = tr(p.label); e.row.querySelector('b').textContent = p.text ?? p.value;
       const off = -cum; cum += len;
       nextFrame(() => { e.circle.style.strokeDasharray = `${Math.max(0, len - 1.2)} ${C - Math.max(0, len - 1.2)}`; e.circle.style.strokeDashoffset = off; });
     });
@@ -202,7 +202,7 @@ const Neon = (() => {
       return { el, v, l, sub, cur: null };
     }, (e, r) => {
       const c = col(r.color || 'c1');
-      e.v.style.color = c; e.l.textContent = r.label; e.sub.textContent = r.sub || '';
+      e.v.style.color = c; e.l.textContent = tr(r.label); e.sub.textContent = tr(r.sub || '');
       const f = r.fmt || ((v) => String(v));
       if (typeof r.value !== 'number' || e.cur === null) { e.v.textContent = f(r.value); }
       else if (r.value !== e.cur) {
@@ -235,7 +235,7 @@ const Extras = (() => {
   return {
     add(id, build) { reg[id] = { build, up: null }; },
     row(parent) { const r = document.createElement('div'); r.className = 'crow'; parent.append(r); return r; },
-    card(parent, title, cls = '') { const c = document.createElement('section'); c.className = 'card ' + cls; const h = document.createElement('h3'); h.textContent = title; h.title = title; const b = document.createElement('div'); b.className = 'cbody'; c.append(h, b); parent.append(c); return b; },
+    card(parent, title, cls = '') { const c = document.createElement('section'); c.className = 'card ' + cls; const h = document.createElement('h3'); h.textContent = tr(title); h.title = tr(title); const b = document.createElement('div'); b.className = 'cbody'; c.append(h, b); parent.append(c); return b; },
     tick() {
       for (const id in reg) {
         const p = document.querySelector('.p-' + id); if (!p) continue;

@@ -56,6 +56,7 @@ Pool (`photond`)
 - The top navigation and status line say "MININGPOOL" instead of "POOL".
 - Difficulty page: the halving schedule lists every era until the subsidy ends (29 eras), starts with 6 rows and loads 12 more per click, and shows the supply issued before each halving.
 - Address page: the list of unspent outputs also comes from the node scan (newest 100, complete while the index is still being built). `/explorer/v1/address/:addr/check` returns them as `unspents`. Test: `test/step17_service_both.py`.
+- The Miningpool, Engine and Miner pages are translated: pane titles, labels, column headers, chart cards, status lines and messages follow the selected language (all 11 languages). Terminal command output and the 3D scene node names stay English.
 - Address page: the balance is read from the node's set of unspent outputs (`scantxoutset`), so it is complete while the index is still being built; the indexed balance is shown beside it when the two differ.
 - Fixed the maximize view of the pool, engine and miner pages (blank screen): the mempool depth bar of the explorer used the CSS class `depth`, which also marks the maximized grid, so the grid collapsed to 18 px.
 - Hash rate and difficulty chart also on the difficulty page and as a HASH RATE tab of the dashboard network pane; every line chart (graphs, mining, difficulty) shows a mouse-over box with time and value.

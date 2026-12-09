@@ -109,40 +109,40 @@ function render() {
   document.title = pageTitle('', p.name);
   const age = Math.max(0, Date.now() / 1000 - p.node.tipTime);
   $('#statusline').innerHTML = [
-    `<span>net <b>${esc(p.network)}</b></span>`,
-    `<span>height <b>${num(p.node.height)}</b></span>`,
-    `<span>miningpool <b>${fmtHash(p.hashrate.now)}</b></span>`,
-    `<span>miners <b>${num(p.miners.online)}</b></span>`,
-    `<span>blocks 24h <b>${num(p.found24h)}</b></span>`,
-    `<span>tip age <b>${hms(age)}</b></span>`,
+    `<span>${tr('net')} <b>${esc(p.network)}</b></span>`,
+    `<span>${tr('height')} <b>${num(p.node.height)}</b></span>`,
+    `<span>${tr('miningpool')} <b>${fmtHash(p.hashrate.now)}</b></span>`,
+    `<span>${tr('miners')} <b>${num(p.miners.online)}</b></span>`,
+    `<span>${tr('blocks 24h')} <b>${num(p.found24h)}</b></span>`,
+    `<span>${tr('tip age')} <b>${hms(age)}</b></span>`,
   ].join('');
   $('#pane-pool').innerHTML = [
     `${span('dim', 'hashrate  ')}${span('hl', fmtHash(p.hashrate.now))}  ${span('c2', spark(p.hashrate.hist, 24))}`,
     `${span('dim', 'avg 1h    ')}${fmtHash(p.hashrate.h1)}`,
-    `${span('dim', 'miners    ')}${num(p.miners.online)} online, ${num(p.miners.workers)} workers`,
-    `${span('dim', 'blocks    ')}${num(p.found24h)} in 24h, ${num(p.blocks.mature || 0)} mature`,
-    `${span('dim', 'network   ')}difficulty ${p.networkDifficulty.toExponential(3)}`,
+    `${span('dim', 'miners    ')}${T('{a} online, {b} workers', { a: num(p.miners.online), b: num(p.miners.workers) })}`,
+    `${span('dim', 'blocks    ')}${T('{a} in 24h, {b} mature', { a: num(p.found24h), b: num(p.blocks.mature || 0) })}`,
+    `${span('dim', 'network   ')}${tr('difficulty')} ${p.networkDifficulty.toExponential(3)}`,
     `${span('dim', 'uptime    ')}${dhms(p.uptime)}`,
   ].join('\n');
   const host = p.stratum.host || location.hostname;
   $('#pane-connect').innerHTML = [
     span('dim', 'urls (the port decides the payout mode):'),
-    `${span('c3', '+m')}${span('dim', ' = password may add ')}${span('c3', 'm=solo|pplns|pps')}`,
+    `${span('c3', '+m')}${span('dim', ' = ' + tr('password may add') + ' ')}${span('c3', 'm=solo|pplns|pps')}`,
     ...p.stratum.ports.map((x) => `${span('c1', `stratum+tcp://${host}:${x.port}`)}  ${span('c2', modeLabel[x.mode] || x.mode)}${x.override ? span('c3', ' +m') : ''}`),
     '',
     `${span('dim', 'user      ')}${span('c3', '<your address>.<worker>')}`,
     `${span('dim', 'password  ')}x`,
-    `${span('dim', 'miner     ')}enable version rolling`,
+    `${span('dim', 'miner     ')}${esc(tr('enable version rolling'))}`,
     '',
     `${span('dim', 'works     ')}Bitaxe (ESP-Miner), NerdMiner (Elektron fork)`,
-    `${span('dim', 'asic      ')}Antminer, Whatsminer, Avalon: with extranonce space (new, in testing)`,
+    `${span('dim', 'asic      ')}${esc(tr('Antminer, Whatsminer, Avalon: with extranonce space (new, in testing)'))}`,
   ].join('\n');
   const portsOf = (mode) => p.stratum.ports.filter((x) => x.mode === mode).map((x) => x.port + (x.override ? '*' : '')).join(',') || '-';
-  $('#pane-modes').innerHTML = [span('row-h', pad('MODE', 7) + pad('FEE', 6) + pad('STATE', 8) + 'PORT')]
-    .concat(p.modes.map((m) => `${span('c2', pad(modeLabel[m.mode] || m.mode, 7))}${pad(m.fee + '%', 6)}${m.available ? span('ok', pad('open', 8)) : span('warn', pad('paused', 8))}${portsOf(m.mode)}`))
+  $('#pane-modes').innerHTML = [span('row-h', padt('MODE', 7) + padt('FEE', 8) + padt('STATE', 10) + tr('PORT'))]
+    .concat(p.modes.map((m) => `${span('c2', pad(modeLabel[m.mode] || m.mode, 7))}${pad(m.fee + '%', 8)}${m.available ? span('ok', padt('open', 10)) : span('warn', padt('paused', 10))}${portsOf(m.mode)}`))
     .concat(['', span('dim', '* port also accepts m=<mode>'),
       ...p.modes.map((m) => `${span('c2', pad((modeLabel[m.mode] || m.mode).toLowerCase(), 6))}${span('dim', modeShort[m.mode] || '')}`),
-      '', span('dim', `min payout ${leptons(p.minPayoutLeptons)} leptons`),
+      '', span('dim', `${tr('min payout')} ${leptons(p.minPayoutLeptons)} ${tr('leptons')}`),
       p.payout ? span(p.payout.dryRun || !p.payout.wallet ? 'warn' : 'dim', payoutLine(p.payout)) : '']).join('\n');
   const fwk = colw(view.blocks.map((b) => b.finder), 6);
   trackSeries(p);
@@ -195,14 +195,14 @@ const fmtBytes = (v) => { v = Math.max(0, v); const u = ['B', 'KB', 'MB', 'GB', 
 const fmtMs = (v) => (v < 10 ? v.toFixed(1) : Math.round(v)) + ' ms';
 // What the pool does on the network side: traffic, connections and the link to the node. Aggregates only, no address or worker.
 Extras.add('connect', (el) => {
-  const k = card(el, 'network', 'wide'), row = Extras.row(el), tr = card(row, 'traffic per second'), cn = card(row, 'connections'), lt = card(row, 'tip to job latency');
+  const k = card(el, 'network', 'wide'), row = Extras.row(el), trf = card(row, 'traffic per second'), cn = card(row, 'connections'), lt = card(row, 'tip to job latency');
   return () => {
-    const e = view.engine; if (!e) { k.innerHTML = '<span class="dim">no network data</span>'; return; }
+    const e = view.engine; if (!e) { k.innerHTML = `<span class="dim">${esc(tr('no network data'))}</span>`; return; }
     const n = e.net;
     Neon.kpis(k, [{ label: 'connections', value: n.connections, fmt: num }, { label: 'jobs / s', value: n.jobsPerSec, fmt: num, color: 'c2' }, { label: 'accepted / closed / refused', value: n.accepted, fmt: (v) => `${num(v)} / ${num(n.closed)} / ${num(n.refused)}`, color: 'c3' }, { label: 'in', value: n.inBps, fmt: (v) => fmtBytes(v) + '/s', color: 'c2' },
-      { label: 'out', value: n.outBps, fmt: (v) => fmtBytes(v) + '/s', color: 'c3' }, { label: 'node link', value: e.node.connected ? 1 : 0, fmt: (v) => (v ? 'UP' : 'DOWN'), color: e.node.connected ? 'ok' : 'err', sub: 'rtt ' + fmtMs(e.node.rttMs) },
-      { label: 'since start', value: n.bytesIn + n.bytesOut, fmt: fmtBytes, color: 'c3', sub: `${fmtBytes(n.bytesIn)} in, ${fmtBytes(n.bytesOut)} out` }]);
-    timeLine(tr, [{ name: 'in', data: Series.get('inbps'), color: 'c2' }, { name: 'out', data: Series.get('outbps'), color: 'c3' }], (v) => fmtBytes(v) + '/s');
+      { label: 'out', value: n.outBps, fmt: (v) => fmtBytes(v) + '/s', color: 'c3' }, { label: 'node link', value: e.node.connected ? 1 : 0, fmt: (v) => tr(v ? 'UP' : 'DOWN'), color: e.node.connected ? 'ok' : 'err', sub: 'rtt ' + fmtMs(e.node.rttMs) },
+      { label: 'since start', value: n.bytesIn + n.bytesOut, fmt: fmtBytes, color: 'c3', sub: T('{a} in, {b} out', { a: fmtBytes(n.bytesIn), b: fmtBytes(n.bytesOut) }) }]);
+    timeLine(trf, [{ name: 'in', data: Series.get('inbps'), color: 'c2' }, { name: 'out', data: Series.get('outbps'), color: 'c3' }], (v) => fmtBytes(v) + '/s');
     timeLine(cn, [{ name: 'connected', data: Series.get('conns'), color: 'ok' }], num);
     timeLine(lt, [{ name: 'p50', data: Series.get('nlat50'), color: 'c1' }, { name: 'p95', data: Series.get('nlat95'), color: 'c3' }, { name: 'rpc rtt', data: Series.get('nrtt'), color: 'c2' }], fmtMs);
   };
@@ -218,17 +218,17 @@ Extras.add('modes', (el) => {
     const p = view.pool; if (!p) return;
     if (!cards) {
       info.style.gridTemplateColumns = `repeat(${Math.max(1, p.modes.length)}, 1fr)`;
-      cards = Object.fromEntries(p.modes.map((m) => [m.mode, card(info, (modeLabel[m.mode] || m.mode) + ' mode')]));
+      cards = Object.fromEntries(p.modes.map((m) => [m.mode, card(info, T('{m} mode', { m: modeLabel[m.mode] || m.mode }))]));
     }
     const en = (view.engine && view.engine.modes) || [];
     const live = (id) => en.find((m) => m.mode === id) || { online: 0, hashrate: 0 };
     p.modes.forEach((m) => {
-      const ports = p.stratum.ports.filter((x) => x.mode === m.mode).map((x) => x.port + (x.override ? ' (+m)' : '')).join(', ') || 'by password only: m=' + m.mode;
+      const ports = p.stratum.ports.filter((x) => x.mode === m.mode).map((x) => x.port + (x.override ? ' (+m)' : '')).join(', ') || tr('by password only') + ': m=' + m.mode;
       cards[m.mode].innerHTML = [
-        `<div class="mrow"><b class="mfee ${modeColor[m.mode]}">${esc(m.fee)}%</b><span class="dim">pool fee</span><span class="${m.available ? 'ok' : 'warn'}">${m.available ? 'open' : 'paused'}</span></div>`,
-        `<div>${esc(modeShort[m.mode] || '')}</div>`,
-        `<div class="dim">port ${esc(ports)}</div>`,
-        `<div class="dim">${num(live(m.mode).online)} miners, ${fmtHash(live(m.mode).hashrate)}</div>`,
+        `<div class="mrow"><b class="mfee ${modeColor[m.mode]}">${esc(m.fee)}%</b><span class="dim">${esc(tr('pool fee'))}</span><span class="${m.available ? 'ok' : 'warn'}">${esc(tr(m.available ? 'open' : 'paused'))}</span></div>`,
+        `<div>${esc(tr(modeShort[m.mode] || ''))}</div>`,
+        `<div class="dim">${esc(tr('port'))} ${esc(ports)}</div>`,
+        `<div class="dim">${num(live(m.mode).online)} ${esc(tr('miners'))}, ${fmtHash(live(m.mode).hashrate)}</div>`,
       ].join('');
     });
     timeLine(ct, p.modes.map((m) => ({ name: modeLabel[m.mode] || m.mode, data: Series.get('mm_' + m.mode), color: modeColor[m.mode] })), num);
@@ -241,7 +241,7 @@ Extras.add('modes', (el) => {
 Extras.add('blocks', (el) => {
   const k = card(el, 'found blocks', 'wide'), row = Extras.row(el), gap = card(row, 'minutes between blocks'), md = card(row, 'blocks by mode'), st = card(row, 'status');
   return () => {
-    const b = view.blocks; if (!b.length) { k.innerHTML = '<span class="dim">no block found yet</span>'; return; }
+    const b = view.blocks; if (!b.length) { k.innerHTML = `<span class="dim">${esc(tr('no block found yet'))}</span>`; return; }
     const t = b.map((x) => x.time).sort((x, y) => x - y), gaps = t.slice(1).map((x, i) => (x - t[i]) / 60);
     Neon.kpis(k, [{ label: 'listed', value: b.length, fmt: num }, { label: 'last found', value: Date.now() / 1000 - t[t.length - 1], fmt: hms, color: 'c2' }, { label: 'avg gap', value: gaps.length ? gaps.reduce((x, y) => x + y, 0) / gaps.length : 0, fmt: (v) => v.toFixed(1) + ' min', color: 'c3' }]);
     if (gaps.length) Neon.columns(gap, gaps.map((g, i) => ({ key: t[i + 1], label: '', value: g, text: g.toFixed(1) + ' min', tip: agoLabel(t[i + 1]) })), { color: 'c3' });
@@ -255,13 +255,13 @@ Extras.add('payouts', (el) => {
   const k = card(el, 'payouts', 'wide'), row = Extras.row(el), c = card(row, 'amount per payout (coins)'), cum = card(row, 'paid out in total (coins)');
   row.style.gridTemplateColumns = '2fr 1fr';
   return () => {
-    const x = view.payouts; if (!x.length) { k.innerHTML = '<span class="dim">no payouts yet</span>'; return; }
+    const x = view.payouts; if (!x.length) { k.innerHTML = `<span class="dim">${esc(tr('no payouts yet'))}</span>`; return; }
     const tot = x.reduce((a, y) => a + y.amount, 0), sorted = [...x].sort((a, y) => a.time - y.time);
     Neon.kpis(k, [{ label: 'listed', value: x.length, fmt: num }, { label: 'total', value: tot, fmt: coins, color: 'c2' }, { label: 'average', value: tot / x.length, fmt: coins, color: 'c2' }, { label: 'largest', value: Math.max(...x.map((y) => y.amount)), fmt: coins, color: 'c3' }]);
     Neon.columns(c, sorted.map((y) => ({ key: y.txid || y.time, label: '', value: y.amount, text: coins(y.amount), tip: agoLabel(y.time) })), { color: 'c2' });
     let run = 0;
     if (sorted.length > 1) timeLine(cum, [{ name: 'total', data: sorted.map((y) => ({ x: y.time, y: (run += y.amount) })), color: 'c3' }], (v) => (v / LEPTON).toFixed(2));
-    else cum.innerHTML = '<span class="dim">needs at least two payouts</span>';
+    else cum.innerHTML = `<span class="dim">${esc(tr('needs at least two payouts'))}</span>`;
   };
 });
 
@@ -353,7 +353,7 @@ async function boot0() {
   $('#who').textContent = 'photon';
   histCtl = Stats.historyPane($('.p-history'), '/public/v1', view.src.demo);
   const tag = $('#mode-tag');
-  tag.textContent = view.src.demo ? 'DEMO DATA' : 'LIVE';
+  tag.textContent = tr(view.src.demo ? 'DEMO DATA' : 'LIVE');
   tag.className = 'tag ' + (view.src.demo ? 'demo' : 'live');
   out(span('c1', 'welcome to the pool terminal. type help, or look up your address with: account <address>'));
   render();

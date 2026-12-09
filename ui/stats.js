@@ -8,7 +8,7 @@ const Stats = (() => {
     const mean = (d) => d.points.reduce((a, p) => a + p[1], 0) / Math.max(1, d.points.length);
     const sorted = [...dv].sort((a, b) => mean(b) - mean(a)), rest = sorted.slice(n), by = new Map();
     rest.forEach((d) => d.points.forEach((p) => { const e = by.get(p[0]) || [p[0], 0, 0]; e[1] += p[1]; e[2] += p[2]; by.set(p[0], e); }));
-    return sorted.slice(0, n).concat([{ name: `Other (${rest.length} types)`, points: [...by.values()].sort((a, b) => a[0] - b[0]) }]);
+    return sorted.slice(0, n).concat([{ name: T('Other ({n} types)', { n: rest.length }), points: [...by.values()].sort((a, b) => a[0] - b[0]) }]);
   }
   const RANGES = ['1h', '24h', '7d', '30d', 'all'], DEV_COLORS = ['c1', 'c2', 'c3', 'ok', 'warn', 'err'];
   const S = { devices: null, hist: null, dhist: null, histRange: '24h', histMode: 'total', keepDays: 0 };
@@ -74,7 +74,7 @@ const Stats = (() => {
     const chart = pane.querySelector('.chartpane'), rng = pane.querySelector('.rng');
     try { const r = localStorage.getItem('photon-hist-range'); if (RANGES.includes(r)) S.histRange = r; } catch (_) { /* storage unavailable */ }
     try { const m = localStorage.getItem('photon-hist-mode'); if (m === 'devices' || m === 'total') S.histMode = m; } catch (_) { /* ignore */ }
-    rng.innerHTML = ['total', 'devices'].map((m) => `<button type="button" class="rbtn mbtn2" data-m="${m}" title="${m === 'total' ? 'whole pool' : 'by device type'}">${m === 'total' ? 'pool' : 'devices'}</button>`).join('') + '<i class="sep2"></i>' + RANGES.map((r) => `<button type="button" class="rbtn" data-r="${r}">${r}</button>`).join('');
+    rng.innerHTML = ['total', 'devices'].map((m) => `<button type="button" class="rbtn mbtn2" data-m="${m}" title="${esc(tr(m === 'total' ? 'whole pool' : 'by device type'))}">${esc(tr(m === 'total' ? 'pool' : 'devices'))}</button>`).join('') + '<i class="sep2"></i>' + RANGES.map((r) => `<button type="button" class="rbtn" data-r="${r}">${esc(tr(r))}</button>`).join('');
     const mark = () => { rng.querySelectorAll('.rbtn[data-r]').forEach((b) => b.classList.toggle('on', b.dataset.r === S.histRange)); rng.querySelectorAll('.rbtn[data-m]').forEach((b) => b.classList.toggle('on', b.dataset.m === S.histMode)); };
     let dead = false;
     const draw = () => {
@@ -83,7 +83,7 @@ const Stats = (() => {
       S.keepDays = S.hist.keepDays;
       if (S.histMode === 'devices') {
         const dv = groupTop((S.dhist && S.dhist.devices) || []);
-        if (!dv.length) { chart.innerHTML = '<span class="dim">no device statistics stored yet; they are written every few minutes</span>'; delete chart._neon; return; }
+        if (!dv.length) { chart.innerHTML = `<span class="dim">${esc(tr('no device statistics stored yet; they are written every few minutes'))}</span>`; delete chart._neon; return; }
         Neon.line(chart, { series: dv.map((d, i) => ({ name: d.name, data: d.points.map((p) => ({ x: p[0], y: p[1] })), color: DEV_COLORS[i % DEV_COLORS.length] })), fmt: fmtHash, xfmt: xlabel(S.histRange) });
         let leg = chart.querySelector('.hleg');
         if (!leg) { leg = document.createElement('div'); leg.className = 'hleg'; chart.append(leg); }
@@ -91,7 +91,7 @@ const Stats = (() => {
         dv.forEach((d, i) => { const e = document.createElement('span'), sw = document.createElement('i'); sw.className = 'sw ' + DEV_COLORS[i % DEV_COLORS.length]; e.append(sw, d.name); leg.append(e); });
         return;
       }
-      if (!pts.length) { chart.innerHTML = '<span class="dim">no statistics stored yet; one sample is added every minute</span>'; delete chart._neon; return; }
+      if (!pts.length) { chart.innerHTML = `<span class="dim">${esc(tr('no statistics stored yet; one sample is added every minute'))}</span>`; delete chart._neon; return; }
       Neon.line(chart, { series: [{ name: 'hashrate', data: pts.map((p) => ({ x: p.t, y: p.hr })), color: 'c1' }], fmt: fmtHash, xfmt: xlabel(S.histRange) });
     };
     async function load() {
@@ -121,10 +121,10 @@ const Stats = (() => {
         const ok = p.reduce((a, q) => a + q.ok, 0), bad = p.reduce((a, q) => a + q.stale + q.dup, 0);
         Neon.kpis(k, [{ label: 'now', value: p[p.length - 1].hr, fmt: fmtHash }, { label: 'average', value: avg((q) => q.hr), fmt: fmtHash, color: 'c2' }, { label: 'peak', value: Math.max(...p.map((q) => q.hr)), fmt: fmtHash, color: 'c3' },
           { label: 'miners peak', value: Math.max(...p.map((q) => q.miners)), fmt: num, color: 'ok' }, { label: 'valid shares', value: ok + bad ? ok / (ok + bad) * 100 : 100, fmt: (v) => v.toFixed(2) + '%', color: 'ok', sub: `${num(ok)} of ${num(ok + bad)} shares` },
-          { label: 'kept for', value: S.keepDays || 0, fmt: (v) => v + ' days', color: 'c2', sub: S.hist.points.length + ' points' }]);
+          { label: 'kept for', value: S.keepDays || 0, fmt: (v) => v + ' ' + tr('days'), color: 'c2', sub: S.hist.points.length + ' ' + tr('points') }]);
         // the chart of the pane itself shows what the toggle selects; this card shows the other view, so nothing appears twice
         const devMode = S.histMode === 'devices';
-        alt.parentElement.querySelector('h3').textContent = devMode ? 'pool hash rate' : 'hash rate by device';
+        alt.parentElement.querySelector('h3').textContent = tr(devMode ? 'pool hash rate' : 'hash rate by device');
         const dv = groupTop((S.dhist && S.dhist.devices) || []);
         if (dv.length) {
           if (devMode) Neon.line(alt, { series: [{ name: 'hash rate', data: p.map((q) => ({ x: q.t, y: q.hr })), color: 'c1' }], fmt: fmtHash, xfmt: x });
@@ -132,8 +132,8 @@ const Stats = (() => {
           Neon.line(dw, { series: dv.map((d, i) => ({ name: d.name, data: d.points.map((q) => ({ x: q[0], y: q[2] })), color: DEV_COLORS[i % DEV_COLORS.length] })), fmt: num, xfmt: x });
         } else {
           if (devMode) Neon.line(alt, { series: [{ name: 'hash rate', data: p.map((q) => ({ x: q.t, y: q.hr })), color: 'c1' }], fmt: fmtHash, xfmt: x });
-          else alt.innerHTML = '<span class="dim">no device statistics stored yet</span>';
-          dw.innerHTML = '<span class="dim">no device statistics stored yet</span>';
+          else alt.innerHTML = `<span class="dim">${esc(tr('no device statistics stored yet'))}</span>`;
+          dw.innerHTML = `<span class="dim">${esc(tr('no device statistics stored yet'))}</span>`;
         }
         Neon.line(mi, { series: [{ name: 'miners', data: p.map((q) => ({ x: q.t, y: q.miners })), color: 'ok' }], fmt: num, xfmt: x });
         Neon.line(va, { series: [{ name: 'valid %', data: p.map((q) => ({ x: q.t, y: q.ok + q.stale + q.dup ? q.ok / (q.ok + q.stale + q.dup) * 100 : 100 })), color: 'c3' }], fmt: (v) => v.toFixed(1), xfmt: x });

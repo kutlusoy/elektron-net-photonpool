@@ -14,7 +14,7 @@ window.Flow3D = (() => {
   function label(text, color, scale = 1) {
     const c = document.createElement('canvas'); c.width = 512; c.height = 128;
     const g = c.getContext('2d'); g.font = '600 56px ui-monospace, Menlo, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = color; g.fillText(text, 256, 68);
+    g.fillStyle = color; g.fillText(tr(text), 256, 68);
     const tex = new T.CanvasTexture(c);
     const m = new T.Sprite(new T.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
     m.scale.set(4 * scale, 1 * scale, 1); m.userData.tex = tex;
@@ -485,7 +485,7 @@ window.Flow3D = (() => {
       if (key === mkey) return; mkey = key;
       mlabels.forEach((l, i) => {
         const g = GROUPS[i], m = modes.find((o) => o.mode === g.k), offered = !modes.length || !!m, paused = m && !m.available;
-        const l2 = label(offered ? `${g.k.toUpperCase()} ${cnt[i]}${paused ? ' paused' : ''}` : '', '#' + (paused ? col.dim : g.c).getHexString(), 0.8);
+        const l2 = label(offered ? `${g.k.toUpperCase()} ${cnt[i]}${paused ? ' ' + tr('paused') : ''}` : '', '#' + (paused ? col.dim : g.c).getHexString(), 0.8);
         l2.position.copy(l.position); world.remove(l); l.material.map.dispose(); add(l2); track(l2.material); mlabels[i] = l2;
       });
     }
@@ -531,7 +531,7 @@ window.Flow3D = (() => {
       },
       tip(height) {
         if (st.tip && height !== st.tip) { assemble = 0; pushBlock(false); ring(col.c3); flare = 1; }
-        if (height !== st.tip) { const l = label('height ' + height, '#' + col.c3.getHexString(), 0.9); l.position.copy(heightLabel.position); world.remove(heightLabel); heightLabel.material.map.dispose(); heightLabel = add(l); track(l.material); }
+        if (height !== st.tip) { const l = label(tr('height') + ' ' + height, '#' + col.c3.getHexString(), 0.9); l.position.copy(heightLabel.position); world.remove(heightLabel); heightLabel.material.map.dispose(); heightLabel = add(l); track(l.material); }
         if (height !== st.tip || !st.infoDone) {
           const t = `${st.cands | 0} candidates attested${st.batchMs ? ' in ' + Math.round(st.batchMs) + ' ms' : ''}`;
           const l = label(t, '#' + col.ok.getHexString(), 0.8); l.position.copy(infoLabel.position); world.remove(infoLabel); infoLabel.material.map.dispose(); infoLabel = add(l); track(l.material); st.infoDone = true;

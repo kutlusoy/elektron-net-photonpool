@@ -30,7 +30,7 @@ const PAGE = 20;
 
 async function getJson(path) {
   const r = await fetch(path, { cache: 'no-store' });
-  if (!r.ok) throw new Error(r.status === 400 ? 'not a valid address for this network' : r.status === 429 ? 'too many requests, try again in a moment' : 'HTTP ' + r.status);
+  if (!r.ok) throw new Error(r.status === 400 ? tr('not a valid address for this network') : r.status === 429 ? tr('too many requests, try again in a moment') : 'HTTP ' + r.status);
   return r.json();
 }
 
@@ -100,7 +100,7 @@ function render() {
   const p = M.pool, a = M.acct;
   if (p) { $('#pool-name').textContent = p.name; document.title = pageTitle('Miner', p.name); }
   if (!a) {
-    $('#statusline').innerHTML = `<span>no address selected</span>`;
+    $('#statusline').innerHTML = `<span>${esc(tr('no address selected'))}</span>`;
     for (const id of ['acct', 'bal', 'hr', 'workers', 'pend', 'pay', 'found']) $('#pane-' + id).innerHTML = '';
     $('#pane-acct').innerHTML = span('dim', 'paste your payout address into the console below\nor open /miner/<address>');
     return;
@@ -111,18 +111,18 @@ function render() {
   const online = a.workerList.filter((w) => w.seen < 120).length;
   const lastSeen = a.workerList.length ? Math.min(...a.workerList.map((w) => w.seen)) : null;
   $('#statusline').innerHTML = [
-    `<span>miner <b>${esc(maskAddr(a.address))}</b></span>`,
-    `<span>hashrate <b>${fmtHash(a.hashrate)}</b></span>`,
-    `<span>workers <b>${online}</b></span>`,
-    `<span class="${a.balance.confirmed >= min ? 'ok' : ''}">payable <b>${leptons(a.balance.confirmed)}</b> leptons</span>`,
+    `<span>${tr('miner')} <b>${esc(maskAddr(a.address))}</b></span>`,
+    `<span>${tr('hashrate')} <b>${fmtHash(a.hashrate)}</b></span>`,
+    `<span>${tr('workers')} <b>${online}</b></span>`,
+    `<span class="${a.balance.confirmed >= min ? 'ok' : ''}">payable <b>${leptons(a.balance.confirmed)}</b> ${tr('leptons')}</span>`,
   ].join('');
   $('#pane-acct').innerHTML = [
     `${span('dim', 'address   ')}${span('c1', maskAddr(a.address))}`,
     `${span('dim', 'status    ')}${online ? span('ok', 'mining') : span('warn', 'no worker online')}`,
     `${span('dim', 'hashrate  ')}${span('hl', fmtHash(a.hashrate))}`,
     `${span('dim', 'avg 24h   ')}${fmtHash(avg24)}`,
-    `${span('dim', 'workers   ')}${online} online of ${a.workerList.length}`,
-    `${span('dim', 'last share')} ${lastSeen === null ? 'never' : lastSeen + 's ago'}`,
+    `${span('dim', 'workers   ')}${T('{a} online of {b}', { a: online, b: a.workerList.length })}`,
+    `${span('dim', 'last share')} ${lastSeen === null ? tr('never') : T('{n}s ago', { n: lastSeen })}`,
   ].join('\n');
   const progress = Math.min(1, a.balance.confirmed / min);
   $('#pane-bal').innerHTML = [
@@ -130,13 +130,13 @@ function render() {
     `${span('dim', 'payable   ')}${span('hl', coins(a.balance.confirmed))}`,
     `${span('dim', 'paid      ')}${coins(a.balance.paid)}`,
     '',
-    `${span('dim', 'next payout at ')}${leptons(min)} leptons`,
+    `${span('dim', 'next payout at ')}${leptons(min)} ${tr('leptons')}`,
     `${bar(progress, 20, progress >= 1 ? 'ok' : 'c1')} ${pct(progress)}`,
-    span('dim', progress >= 1 ? 'due with the next payout run' : `${leptons(Math.max(0, min - a.balance.confirmed))} leptons to go`),
+    span('dim', progress >= 1 ? 'due with the next payout run' : T('{n} leptons to go', { n: leptons(Math.max(0, min - a.balance.confirmed)) })),
     p && p.payout ? span(p.payout.dryRun || !p.payout.wallet ? 'warn' : 'dim', payoutLine(p.payout)) : '',
   ].join('\n');
   const rates = compress(a.history.map((x) => x.hashrate), 56);
-  const sh = (m) => Object.entries(m).map(([k, v]) => `${modeLabel[k] || k} ${num(v.count)}`).join('  ') || 'none';
+  const sh = (m) => Object.entries(m).map(([k, v]) => `${modeLabel[k] || k} ${num(v.count)}`).join('  ') || tr('none');
   $('#pane-hr').innerHTML = [
     rates.length ? span('c2', spark(rates, 56)) : span('dim', 'no shares in the last 24 hours'),
     `${span('dim', 'shares 1h   ')}${esc(sh(a.shares1h))}`,
@@ -147,17 +147,17 @@ function render() {
   $('#pane-workers').innerHTML = [`<span class="row-h">${hdr('workers', [['name', 'WORKER', wide('workers') ? wwk : 16, false, 1], ['mode', 'MODE', 7, false, 1], ['hashrate', 'HASHRATE', 12, true], ['difficulty', 'DIFF', 9, true], ['accepted', 'OK', 8, true], ['stale', 'STALE', 7, true], ['invalid', 'BAD', 5, true]], 'hashrate')}  ${hdr('workers', [['seen', 'LAST', 6, false, 1]], 'hashrate')}</span>`]
     .concat(pw.rows.map((w) => `${wide('workers') ? pad(w.name, wwk) : pad(trunc(w.name, 15), 16)}${span('c2', pad(modeLabel[w.mode] || w.mode, 7))}${lpad(fmtHash(w.hashrate), 12)}${lpad(num(w.difficulty), 9)}${lpad(num(w.accepted), 8)}${span(w.stale > 0 ? 'warn' : 'dim', lpad(num(w.stale), 7))}${lpad(num(w.invalid), 5)}  ${w.seen < 120 ? span('ok', w.seen + 's') : span('dim', ago(Date.now() / 1000 - w.seen))}`))
     .concat(a.workerList.length ? pw.bar : [span('dim', 'no worker is connected right now')]).join('\n');
-  $('#pane-pend').innerHTML = [span('row-h', pad('BLOCK', 9) + pad('AMOUNT', 14) + 'STATE')]
+  $('#pane-pend').innerHTML = [span('row-h', padt('BLOCK', 9) + padt('AMOUNT', 14) + tr('STATE'))]
     .concat(pageOf('pend').items.map((c) => {
-      const st = c.status === 'pending' ? span('c3', `matures in ${c.maturesIn}`) : c.status === 'confirmed' ? span('ok', 'payable') : span('err', c.status);
+      const st = c.status === 'pending' ? span('c3', T('matures in {n}', { n: c.maturesIn })) : c.status === 'confirmed' ? span('ok', 'payable') : span('err', c.status);
       return `${linkPad(c.url, num(c.height), 9)}${pad(coins(c.amount), 14)}${st}`;
     }))
     .concat(a.credits.length ? pager('pend') : [span('dim', 'no PPLNS credits yet')]).join('\n');
   $('#pane-pay').innerHTML = [`<span class="row-h">${hdr('pay', [['time', 'AGE', 7], ['amount', 'AMOUNT', 14], ['txid', 'TX', 4, false, 1]], 'time')}</span>`]
     .concat(sortRows('pay', pageOf('pay').items, { time: (x) => x.time, amount: (x) => x.amount, txid: (x) => x.txid || '' }, 'time').map((x) => `${pad(ago(x.time), 7)}${pad(coins(x.amount), 14)}${link(txUrl(explorer, x.txid), wide('pay') ? (x.txid || 'pending') : short(x.txid || 'pending', 6, 4), 'c1')}`))
     .concat(a.payouts.length ? pager('pay') : [span('dim', 'nothing paid out yet')]).join('\n');
-  $('#pane-found').innerHTML = [span('row-h', pad('BLOCK', 9) + pad('AGE', 7) + pad('MODE', 7) + 'STATE')]
-    .concat(pageOf('found').items.map((b) => `${linkPad(b.url, num(b.height), 9)}${pad(ago(b.time), 7)}${span('c2', pad(modeLabel[b.mode] || b.mode, 7))}${b.status}`))
+  $('#pane-found').innerHTML = [span('row-h', padt('BLOCK', 9) + padt('AGE', 7) + padt('MODE', 7) + tr('STATE'))]
+    .concat(pageOf('found').items.map((b) => `${linkPad(b.url, num(b.height), 9)}${pad(ago(b.time), 7)}${span('c2', pad(modeLabel[b.mode] || b.mode, 7))}${tr(b.status)}`))
     .concat(a.blocksFound.length ? pager('found') : [span('dim', 'no block found by this address')]).join('\n');
   Extras.tick();
 }
@@ -194,10 +194,10 @@ Extras.add('workers', (el) => {
 });
 
 Extras.add('pay', (el) => {
-  const k = card(el, 'payouts', 'wide'), c = card(el, 'amount per payout (coins), latest ' + PAGE, 'wide');
+  const k = card(el, 'payouts', 'wide'), c = card(el, T('amount per payout (coins), latest {n}', { n: PAGE }), 'wide');
   return () => {
     const a = M.acct; if (!a) return;
-    if (!a.payouts.length) { k.innerHTML = '<span class="dim">nothing paid out yet</span>'; return; }
+    if (!a.payouts.length) { k.innerHTML = `<span class="dim">${esc(tr('nothing paid out yet'))}</span>`; return; }
     const tot = a.payoutsSum ?? a.payouts.reduce((x, y) => x + y.amount, 0), cnt = a.payoutsTotal ?? a.payouts.length;
     Neon.kpis(k, [{ label: 'payouts', value: cnt, fmt: num }, { label: 'total', value: tot, fmt: coins, color: 'c2' }, { label: 'average', value: tot / cnt, fmt: coins, color: 'c2' }]);
     Neon.columns(c, [...a.payouts].sort((x, y) => x.time - y.time).map((y) => ({ key: y.txid || y.time, label: '', value: y.amount, text: coins(y.amount), tip: agoLabel(y.time) })), { color: 'c2' });
@@ -207,7 +207,7 @@ Extras.add('pay', (el) => {
 Extras.add('found', (el) => {
   const k = card(el, 'blocks found by this address', 'wide'), md = card(el, 'by mode'), st = card(el, 'by status');
   return () => {
-    const a = M.acct; if (!a || !a.blocksFound.length) { k.innerHTML = '<span class="dim">no block found by this address</span>'; return; }
+    const a = M.acct; if (!a || !a.blocksFound.length) { k.innerHTML = `<span class="dim">${esc(tr('no block found by this address'))}</span>`; return; }
     const total = a.blocksTotal ?? a.blocksFound.length;
     const count = (f) => { const o = {}; a.blocksFound.forEach((x) => { o[f(x)] = (o[f(x)] || 0) + 1; }); return o; };
     const byMode = Object.entries(a.blocksByMode || count((x) => x.mode)), byStatus = Object.entries(a.blocksByStatus || count((x) => x.status));
@@ -276,7 +276,7 @@ async function boot0() {
   M.demo = params.has('demo') || location.protocol === 'file:';
   $('#who').textContent = 'miner';
   const tag = $('#mode-tag');
-  tag.textContent = M.demo ? 'DEMO DATA' : 'LIVE';
+  tag.textContent = tr(M.demo ? 'DEMO DATA' : 'LIVE');
   tag.className = 'tag ' + (M.demo ? 'demo' : 'live');
   const pm = location.pathname.match(/^\/miner\/([^/]+)/);
   let addr = pm ? decodeURIComponent(pm[1]) : decodeURIComponent(location.hash.replace(/^#/, ''));

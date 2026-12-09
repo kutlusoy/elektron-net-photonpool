@@ -37,7 +37,7 @@ const get = async (p) => { const r = await fetch(p, { cache: 'no-store' }); if (
 // A found block: a banner over the scene (also with the 2D fallback) and a highlighted line in the feed.
 function banner(h, mode) {
   const box = document.querySelector('.flowbox'); if (!box) return;
-  const b = document.createElement('div'); b.className = 'flowbanner'; b.textContent = 'BLOCK FOUND' + (h ? ' ' + h : '') + (mode ? ' \u00b7 ' + mode.toUpperCase() : '');
+  const b = document.createElement('div'); b.className = 'flowbanner'; b.textContent = tr('BLOCK FOUND') + (h ? ' ' + h : '') + (mode ? ' \u00b7 ' + mode.toUpperCase() : '');
   let stack = box.querySelector('.flowbanners');
   if (!stack) { stack = document.createElement('div'); stack.className = 'flowbanners'; box.appendChild(stack); }
   while (stack.children.length >= 3) stack.firstChild.remove();
@@ -106,12 +106,12 @@ function render() {
   if (!s) return;
   const n = s.node, age = Date.now() / 1000 - n.tipTime;
   $('#statusline').innerHTML = [
-    `<span>height <b>${num(n.height)}</b></span>`,
-    `<span class="${n.connected ? 'ok' : 'warn'}">node <b>${n.connected ? 'UP' : 'DOWN'}</b></span>`,
-    `<span>tip age <b>${hms(age)}</b></span>`,
-    `<span>job latency <b>${n.p50.toFixed(0)}</b> ms p50 / <b>${n.p95.toFixed(0)}</b> ms p95</span>`,
-    `<span>candidates <b>${num(s.alloc.candidates)}</b></span>`,
-    `<span>miningpool <b>${fmtHash(s.hashrate.now)}</b></span>`,
+    `<span>${tr('height')} <b>${num(n.height)}</b></span>`,
+    `<span class="${n.connected ? 'ok' : 'warn'}">${tr('node')} <b>${n.connected ? tr('UP') : tr('DOWN')}</b></span>`,
+    `<span>${tr('tip age')} <b>${hms(age)}</b></span>`,
+    `<span>${tr('job latency')} <b>${n.p50.toFixed(0)}</b> ms p50 / <b>${n.p95.toFixed(0)}</b> ms p95</span>`,
+    `<span>${tr('candidates')} <b>${num(s.alloc.candidates)}</b></span>`,
+    `<span>${tr('miningpool')} <b>${fmtHash(s.hashrate.now)}</b></span>`,
   ].join('');
   $('#pane-tip').innerHTML = [
     `${span('dim', 'height    ')}${span('hl', num(n.height))}`,
@@ -122,10 +122,10 @@ function render() {
     `${span('dim', 'backend   ')}${esc(n.backend || 'gbt')}  ${span('dim', 'batch rpc')} ${n.batchMs.toFixed(0)} ms`,
   ].join('\n');
   $('#pane-alloc').innerHTML = [
-    `${span('dim', 'candidates ')}${num(s.alloc.candidates)}${n.candidatesAvailable ? span('dim', ' of ' + num(n.candidatesAvailable) + ' available (grows with the work demand)') : ''}`,
+    `${span('dim', 'candidates ')}${num(s.alloc.candidates)}${n.candidatesAvailable ? span('dim', ' ' + T('of {n} available (grows with the work demand)', { n: num(n.candidatesAvailable) })) : ''}`,
     `${span('dim', 'units/s    ')}${num(s.alloc.unitsPerSec)}`,
     `${span('dim', 'epoch use  ')}${bar(s.alloc.epochUse, 14, s.alloc.epochUse > 0.9 ? 'warn' : 'c2')} ${pct(s.alloc.epochUse)}`,
-    `${span('dim', 'overlap    ')}${s.alloc.overlap ? span('err', s.alloc.overlap + ' flagged') : span('ok', '0 flagged')}`,
+    `${span('dim', 'overlap    ')}${s.alloc.overlap ? span('err', s.alloc.overlap + ' ' + tr('flagged')) : span('ok', '0 ' + tr('flagged'))}`,
     `${span('dim', 'unit       ')}${span('dim', 'candidate / ntime / slice, never given twice within a tip epoch')}`,
   ].join('\n');
   $('#pane-shares').innerHTML = [
@@ -151,7 +151,7 @@ Extras.add('tip', (el) => {
     timeLine(lat, [{ name: 'p50', data: Series.get('p50'), color: 'c1' }, { name: 'p95', data: Series.get('p95'), color: 'c3' }], (v) => v.toFixed(0));
     const ti = Series.get('tipint');
     if (ti.length) Neon.columns(iv, ti.slice(-40).map((p) => ({ key: p.x, label: '', value: p.y, text: Math.round(p.y) + ' s', tip: agoLabel(p.x) })), { color: 'c2' });
-    else iv.innerHTML = '<span class="dim">no new tip seen yet, waiting for the next block</span>';
+    else iv.innerHTML = `<span class="dim">${esc(tr('no new tip seen yet, waiting for the next block'))}</span>`;
   };
 });
 
@@ -171,8 +171,8 @@ Extras.add('shares', (el) => {
   const k = card(el, 'share quality', 'wide'), q = card(el, 'share outcome'), r = card(el, 'shares per second');
   return () => {
     const s = view.s; if (!s) return;
-    Neon.kpis(k, [{ label: 'shares / s', value: s.shares.perSec, fmt: (v) => v.toFixed(1), color: 'c3' }, { label: 'accepted', value: s.shares.ok * 100, fmt: (v) => v.toFixed(2) + '%', color: 'ok', sub: num(s.shares.okN) + ' shares' },
-      { label: 'stale', value: s.shares.stale * 100, fmt: (v) => v.toFixed(2) + '%', color: 'warn', sub: num(s.shares.staleN) + ' shares' }, { label: 'duplicate / invalid', value: s.shares.dupN + s.shares.invN, fmt: num, color: 'c3', sub: `${num(s.shares.dupN)} duplicate, ${num(s.shares.invN)} invalid` }, { label: 'total', value: s.shares.total, fmt: num, color: 'c2', sub: 'shares since start' }]);
+    Neon.kpis(k, [{ label: 'shares / s', value: s.shares.perSec, fmt: (v) => v.toFixed(1), color: 'c3' }, { label: 'accepted', value: s.shares.ok * 100, fmt: (v) => v.toFixed(2) + '%', color: 'ok', sub: num(s.shares.okN) + ' ' + tr('shares') },
+      { label: 'stale', value: s.shares.stale * 100, fmt: (v) => v.toFixed(2) + '%', color: 'warn', sub: num(s.shares.staleN) + ' ' + tr('shares') }, { label: 'duplicate / invalid', value: s.shares.dupN + s.shares.invN, fmt: num, color: 'c3', sub: T('{a} duplicate, {b} invalid', { a: num(s.shares.dupN), b: num(s.shares.invN) }) }, { label: 'total', value: s.shares.total, fmt: num, color: 'c2', sub: 'shares since start' }]);
     Neon.donut(q, [{ label: 'accepted', value: s.shares.ok, color: 'ok', text: pct(s.shares.ok) + '  ' + num(s.shares.okN) }, { label: 'stale', value: s.shares.stale, color: 'warn', text: pct(s.shares.stale) + '  ' + num(s.shares.staleN) }, { label: 'duplicate', value: s.shares.dup, color: 'c3', text: pct(s.shares.dup) + '  ' + num(s.shares.dupN) }, { label: 'invalid', value: s.shares.inv, color: 'err', text: pct(s.shares.inv) + '  ' + num(s.shares.invN) }], { big: num(s.shares.total), sub: 'shares' });
     timeLine(r, [{ name: 'shares/s', data: Series.get('sps'), color: 'c2' }], (v) => v.toFixed(1));
   };
@@ -182,7 +182,7 @@ async function mount(root) {
   root.innerHTML = TEMPLATE;
   view.seq = 0; view.s = null; view.follow = true;
   $('#who').textContent = 'engine';
-  const tag = $('#mode-tag'); tag.textContent = 'LIVE'; tag.className = 'tag live';
+  const tag = $('#mode-tag'); tag.textContent = tr('LIVE'); tag.className = 'tag live';
   const box = $('#events');
   const near = () => box.scrollTop + box.clientHeight >= box.scrollHeight - 8;
   on(box, 'scroll', () => { if (performance.now() > ours) view.follow = near(); });
@@ -194,7 +194,7 @@ async function mount(root) {
   // the 3D scene takes its colors when it is built: build it again with a fresh canvas (a lost WebGL context cannot be reused)
   on(document, 'themechange', () => { if (!flow) return; flow.stop(); flow = null; const old = $('#flow'); if (old) { const c = old.cloneNode(false); old.replaceWith(c); } startFlow(); });
   startFlow();
-  const tick = async () => { try { await refresh(); render(); } catch (e) { if (!view.s) $('#pane-tip').textContent = 'pool API not reachable: ' + e.message; } };
+  const tick = async () => { try { await refresh(); render(); } catch (e) { if (!view.s) $('#pane-tip').textContent = tr('pool API not reachable') + ': ' + e.message; } };
   await tick();
   timers.push(setInterval(tick, 2000));
 }
