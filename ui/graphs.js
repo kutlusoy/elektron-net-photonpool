@@ -88,6 +88,85 @@ const FMT = {
   bytes: (v) => unit(v, ['B', 'kB', 'MB', 'GB'], 1024),
 };
 
+// hash rate, its moving average and the difficulty in one chart (hash rate on the left axis, difficulty on the right)
+const Dual = (() => {
+  const css = (n) => getComputedStyle(document.body).getPropertyValue(n).trim() || '#0ff';
+  const clock = (t, span) => { const d = dparts(t); return span <= 2 * 86400 ? `${d[3]}:${d[4]}` : `${d[1]}-${d[2]}`; };
+  const PINK = '#ff2d75', RAW = 'rgba(255, 210, 63, .6)', AVG = '#ff8a1f';
+  function mount(canvas, tip) {
+    let pts = [], hover = -1, geo = null;
+    function draw() {
+      const dpr = window.devicePixelRatio || 1, W = canvas.clientWidth, H = canvas.clientHeight;
+      canvas.width = Math.max(1, Math.round(W * dpr));
+      canvas.height = Math.max(1, Math.round(H * dpr));
+      const g = canvas.getContext('2d');
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, W, H);
+      const dim = css('--dim'), top = 10, bot = 20;
+      geo = null;
+      if (!pts.length) { g.fillStyle = dim; g.font = '12px monospace'; g.fillText(T_('no data yet'), 16, H / 2); return; }
+      const hHi = Math.max(...pts.map((p) => p.h || 0)) * 1.08 || 1, dHi = Math.max(...pts.map((p) => p.d || 0)) * 1.08 || 1;
+      g.font = '11px monospace';
+      const ticks = [0, 1, 2, 3, 4];
+      const L = Math.ceil(Math.max(...ticks.map((i) => g.measureText(FMT.hash((hHi * i) / 4)).width))) + 14;
+      const R = Math.ceil(Math.max(...ticks.map((i) => g.measureText(FMT.diff((dHi * i) / 4)).width))) + 14;
+      const t0 = pts[0].t, t1 = pts[pts.length - 1].t, span = Math.max(1, t1 - t0);
+      const X = (t) => (pts.length === 1 ? L + (W - L - R) / 2 : L + ((t - t0) / span) * (W - L - R));
+      const YH = (v) => top + (1 - v / hHi) * (H - top - bot), YD = (v) => top + (1 - v / dHi) * (H - top - bot);
+      geo = { X };
+      g.lineWidth = 1;
+      for (const i of ticks) {
+        const y = top + (1 - i / 4) * (H - top - bot);
+        g.strokeStyle = 'rgba(255,255,255,.07)'; g.setLineDash([2, 4]);
+        g.beginPath(); g.moveTo(L, y); g.lineTo(W - R, y); g.stroke(); g.setLineDash([]);
+        g.fillStyle = dim; g.textAlign = 'right'; g.fillText(FMT.hash((hHi * i) / 4), L - 6, y + 4);
+        g.textAlign = 'left'; g.fillText(FMT.diff((dHi * i) / 4), W - R + 6, y + 4);
+      }
+      g.textAlign = 'center';
+      for (let i = 0; i < 4; i++) { const t = t0 + (span * i) / 3; g.fillStyle = dim; g.fillText(clock(t, span), Math.min(W - R - 8, Math.max(L + 14, X(t))), H - 5); }
+      const line = (key, Y, color, w, glow, step) => {
+        g.beginPath();
+        let started = false, prev = 0;
+        for (const p of pts) {
+          if (p[key] == null) continue;
+          if (!started) { g.moveTo(X(p.t), Y(p[key])); started = true; } else { if (step) g.lineTo(X(p.t), prev); g.lineTo(X(p.t), Y(p[key])); }
+          prev = Y(p[key]);
+        }
+        g.strokeStyle = color; g.lineWidth = w; g.lineJoin = 'round';
+        if (glow) { g.shadowColor = color; g.shadowBlur = glow; }
+        g.stroke(); g.shadowBlur = 0;
+      };
+      line('h', YH, RAW, 1, 0, false);
+      line('d', YD, PINK, 2, 8, true);
+      line('ma', YH, AVG, 3, 10, false);
+      if (hover >= 0 && pts[hover]) {
+        const p = pts[hover];
+        g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1; g.setLineDash([4, 3]);
+        g.beginPath(); g.moveTo(X(p.t), top); g.lineTo(X(p.t), H - bot); g.stroke(); g.setLineDash([]);
+        for (const [k, Y, c] of [['d', YD, PINK], ['h', YH, RAW], ['ma', YH, AVG]]) if (p[k] != null) { g.fillStyle = c; g.beginPath(); g.arc(X(p.t), Y(p[k]), 4, 0, 7); g.fill(); }
+      }
+    }
+    function at(e) {
+      if (!geo || !pts.length) return -1;
+      const x = e.clientX - canvas.getBoundingClientRect().left;
+      let best = 0;
+      pts.forEach((p, i) => { if (Math.abs(geo.X(p.t) - x) < Math.abs(geo.X(pts[best].t) - x)) best = i; });
+      return best;
+    }
+    const show = (i) => {
+      hover = i;
+      const p = pts[i];
+      tip.innerHTML = p ? `<b>${esc(fmtStamp(p.t))}</b> <span style="color:${PINK}">&#9679;</span> ${esc(T_('Difficulty'))} ${p.d != null ? FMT.diff(p.d) : '-'} <span style="color:${RAW}">&#9679;</span> ${esc(T_('Hashrate'))} ${p.h != null ? FMT.hash(p.h) : '-'} <span style="color:${AVG}">&#9679;</span> ${esc(T_('Hashrate (MA)'))} ${p.ma != null ? FMT.hash(p.ma) : '-'}` : '';
+      draw();
+    };
+    canvas.addEventListener('pointermove', (e) => show(at(e)));
+    canvas.addEventListener('pointerleave', () => show(-1));
+    canvas.addEventListener('click', (e) => show(at(e)));
+    return { set(p) { pts = p; hover = -1; tip.textContent = ''; draw(); }, redraw: draw };
+  }
+  return { mount };
+})();
+
 // bucket of the blocks endpoint to a point of each series
 const interval = (p) => (p.n > 1 && p.last > p.first ? (p.last - p.first) / (p.n - 1) : null);
 const SERIES = [
@@ -99,6 +178,7 @@ const SERIES = [
   { id: 'txs', title: 'TRANSACTIONS PER BLOCK', fmt: FMT.int, zero: true, of: (p) => p.txs },
   { id: 'pq', title: 'POST-QUANTUM SPENDS', fmt: FMT.int, zero: true, of: (p) => p.pqSpends },
 ];
+const DUAL = ['hashrate', 'difficulty'];
 const MEMPOOL = [
   { id: 'mcount', title: 'PENDING TRANSACTIONS', fmt: FMT.int, zero: true, of: (p) => p.count },
   { id: 'msize', title: 'MEMPOOL SIZE', fmt: FMT.bytes, zero: true, of: (p) => p.vsize },
@@ -120,14 +200,15 @@ function chrome() {
 /* ---------- graphs ---------- */
 Views.graphs = (() => {
   const timers = [];
-  let range = '1d', plots = {}, ro = null;
+  let range = '1d', plots = {}, ro = null, dual = null;
 
   const TEMPLATE = () => `<div class="statusline" id="statusline" role="status" aria-live="off"></div>
     <main class="ex">
       ${Ex.searchHtml()}
       <div class="xhead"><h1 class="xh"><span>${esc(T('GRAPHS'))}</span></h1>${tabs(range, RANGES)}<a class="csv" data-csv="graphs" href="/explorer/v1/export/graphs.csv?range=${range}" download>CSV</a></div>
       <p class="warn" id="g-note" hidden></p>
-      <div class="gg">${[...SERIES, ...MEMPOOL].map(card).join('')}</div>
+      <section class="xb xw gcard" aria-label="${esc(T('HASH RATE AND DIFFICULTY'))}"><h2><span>${esc(T('HASH RATE AND DIFFICULTY'))}</span><em id="gv-dual"></em></h2><div><div class="gwrap gtall"><canvas id="gc-dual" aria-label="${esc(T('HASH RATE AND DIFFICULTY'))}"></canvas></div><div class="tip" id="gt-dual"></div></div></section>
+      <div class="gg">${[...SERIES.filter((s) => !DUAL.includes(s.id)), ...MEMPOOL].map(card).join('')}</div>
     </main>`;
 
   function fill(list, points) {
@@ -140,12 +221,25 @@ Views.graphs = (() => {
     }
   }
 
+  function dualFill(points) {
+    const hs = SERIES[0], n = points.length, win = Math.max(3, Math.min(24, Math.round(n / 10)));
+    const base = points.map((p) => ({ t: p.t, h: hs.of(p), d: p.difficulty }));
+    base.forEach((p, i) => {
+      const w = base.slice(Math.max(0, i - win + 1), i + 1).map((x) => x.h).filter((v) => v != null);
+      p.ma = w.length ? w.reduce((a, b) => a + b, 0) / w.length : null;
+    });
+    dual.set(base);
+    const last = base[base.length - 1];
+    $('#gv-dual').textContent = last ? `${last.h != null ? FMT.hash(last.h) : '-'} | ${last.d != null ? FMT.diff(last.d) : ''}` : '';
+  }
+
   async function load() {
     const note = $('#g-note');
     try {
       const [g, m] = await Promise.all([get('/graphs?range=' + range), get('/graphs/mempool?range=' + range)]);
       note.hidden = true;
-      fill(SERIES, g.points);
+      fill(SERIES.filter((s) => !DUAL.includes(s.id)), g.points);
+      dualFill(g.points);
       fill(MEMPOOL, m.points);
       const i = Modules.info || {};
       $('#statusline').innerHTML = `<span>${esc(T('net'))} <b>${esc(i.network || '')}</b></span><span>${esc(T('range'))} <b>${esc(range)}</b></span><span>${esc(T('blocks'))} <b>${num(g.points.reduce((a, p) => a + p.n, 0))}</b></span>`;
@@ -161,7 +255,8 @@ Views.graphs = (() => {
     plots = {};
     root.innerHTML = TEMPLATE();
     Ex.bindSearch(root);
-    for (const s of [...SERIES, ...MEMPOOL]) plots[s.id] = Plot.mount($('#gc-' + s.id), $('#gt-' + s.id), { fmt: s.fmt, zero: s.zero, ref: s.ref });
+    dual = Dual.mount($('#gc-dual'), $('#gt-dual'));
+    for (const s of [...SERIES.filter((x) => !DUAL.includes(x.id)), ...MEMPOOL]) plots[s.id] = Plot.mount($('#gc-' + s.id), $('#gt-' + s.id), { fmt: s.fmt, zero: s.zero, ref: s.ref });
     root.addEventListener('click', (e) => {
       const b = e.target.closest && e.target.closest('[data-range]');
       if (!b) return;
@@ -170,7 +265,7 @@ Views.graphs = (() => {
       root.querySelectorAll('[data-csv]').forEach((a) => { a.href = '/explorer/v1/export/' + a.dataset.csv + '.csv?range=' + range; });
       load();
     });
-    if (window.ResizeObserver) { ro = new ResizeObserver(() => Object.values(plots).forEach((p) => p.redraw())); ro.observe(root); }
+    if (window.ResizeObserver) { ro = new ResizeObserver(() => { Object.values(plots).forEach((p) => p.redraw()); if (dual) dual.redraw(); }); ro.observe(root); }
     Modules.ready.then(load);
     timers.push(setInterval(load, 30000));
   }
