@@ -281,10 +281,18 @@ async function loadCells(key) {
   } catch (_) { view.cells = null; }
 }
 
+// the map shows fullness without being 1:1: a nearly empty block still gets a readable area (30% at least), a full one fills it
+function mapCap() {
+  const p = view.proj, b = p && p.blocks[view.sel];
+  if (!b || !b.weight) return 0;
+  const f = 0.3 + 0.7 * Math.sqrt(Math.min(1, b.weight / p.maxWeight));
+  return b.weight / f;
+}
+
 function drawCells() {
   const c = $('#tm');
   if (!c || !view.cells) return;
-  view.rects = Treemap.draw(c, view.cells.cells, { cap: view.proj ? view.proj.maxWeight : 0 });
+  view.rects = Treemap.draw(c, view.cells.cells, { cap: mapCap() });
   $('#p-tip').textContent = view.cells.nTx > view.cells.cells.length ? T('the largest {n} of {m} transactions are drawn', { n: num(view.cells.cells.length), m: num(view.cells.nTx) }) : T('tap a transaction for its details');
 }
 
