@@ -181,6 +181,7 @@ struct Session {
     prev: Option<(f64, [u8; 32], Instant)>,
     mask: u32,
     rolling_bits: u32,
+    wide_mask: bool,
     jobs: VecDeque<JobRef>,
     last_tip: String,
     next_job: Instant,
@@ -313,7 +314,7 @@ impl Session {
         let epoch_rx = pool.epoch.subscribe();
         Self {
             ip, pool, cfg, stats, id, mode: port.mode, port, epoch_rx, subscribed: false, authorized: false, started: false, account: String::new(), worker: String::new(),
-            difficulty, target: target_from_difficulty(difficulty), prev: None, mask: 0, rolling_bits: 0, jobs: VecDeque::new(), last_tip: String::new(),
+            difficulty, target: target_from_difficulty(difficulty), prev: None, mask: 0, rolling_bits: 0, wide_mask: false, jobs: VecDeque::new(), last_tip: String::new(),
             next_job: now + Duration::from_secs(3600), window_start: now, window_diff: 0.0, hash_est: 0.0, prior_hs: 0.0, last_job: now, dup_until: now, agent_clean: false, en1: None, adapt_ms: None, adapt_ok: 0, adapt_dup: 0, adapt_stale: 0, adapt_t: now, last_adjust: now, shares_since_adjust: 0, bad: 0,
             acc_minute: 0, acc_diff: 0.0, acc_cnt: 0, acc_last: now,
         }
@@ -399,6 +400,7 @@ impl Session {
                 let agent = crate::devices::clean_agent(req.params.get(0).and_then(Value::as_str).unwrap_or(""));
                 self.agent_clean = agent_wants_clean(&self.cfg.clean_work_agents, &agent);
                 let en_mode = fb_mode(self.ip, &agent).unwrap_or_else(|| agent_wants_clean(&self.cfg.extranonce_agents, &agent));
+                let en_mode = en_mode || self.wide_mask;
                 self.stats.en_mode.store(en_mode, Ordering::Relaxed);
                 if en_mode {
                     self.en1 = Some((self.id as u32).to_be_bytes());
@@ -451,8 +453,13 @@ impl Session {
                 let opts = params.get(1);
                 let asked = opts.and_then(|o| o.get("version-rolling.mask")).and_then(Value::as_str).and_then(|m| u32::from_str_radix(m, 16).ok()).unwrap_or(u32::MAX);
                 let min_bits = opts.and_then(|o| o.get("version-rolling.min-bit-count")).and_then(Value::as_u64).unwrap_or(0) as u32;
-                let mask = asked & MINER_VERSION_MASK;
+                // A miner that insists on more bits than the pool's 12 gets the slice bits too (Braiins asks for 16). That is safe in extranonce mode,
+                // where every session hashes its own coinbase, so subscribe switches such a session to it; after a subscribe without one it is refused.
+                let wide = min_bits > MINER_VERSION_MASK.count_ones() && (self.en1.is_some() || !self.subscribed);
+                let allowed = if wide { MINER_VERSION_MASK | (0xf << POOL_VERSION_SHIFT) } else { MINER_VERSION_MASK };
+                let mask = asked & allowed;
                 if mask != 0 && mask.count_ones() >= min_bits {
+                    self.wide_mask = wide;
                     self.mask = mask;
                     self.rolling_bits = mask.count_ones();
                     result.insert("version-rolling".into(), json!(true));
@@ -698,7 +705,7 @@ impl Session {
             }
         };
         let result = match &en {
-            Some(en) => epoch.check_en(cand_ref, slice, ntime, version, nonce, &target, MINER_VERSION_MASK, en),
+            Some(en) => epoch.check_en(cand_ref, slice, ntime, version, nonce, &target, if self.mask != 0 { self.mask } else { MINER_VERSION_MASK }, en),
             None => epoch.check(cand_ref, slice, ntime, version, nonce, &target),
         };
         match result {

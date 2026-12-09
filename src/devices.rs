@@ -75,7 +75,7 @@ pub fn classify(agent: &str) -> Device {
 
 fn classify_in(agent: &str, other: &std::sync::Mutex<std::collections::HashSet<String>>, max_other: usize) -> Device {
     let agent = clean_agent(agent);
-    let low = agent.to_ascii_lowercase();
+    let low = agent.to_ascii_lowercase().replace("bosminer", "braiins");
     for (word, name, url, open) in KNOWN {
         if low.contains(word) {
             return Device { key: (*word).to_string(), name: (*name).to_string(), url: Some(url), open_source: *open };
@@ -105,6 +105,8 @@ mod tests {
         assert_eq!(classify_in("brandnew/1.0", &set, 3).name, "Other");
         assert_eq!(classify_in("weird1/2.0", &set, 3).key, "other:weird1");
         assert_eq!(classify("Antminer S19").name, "Antminer");
+        assert_eq!(classify("bosminer-plus-tuner/22.08.1-plus").key, "braiins");
+        assert_eq!(classify("BraiinsOS/23.09").name, "Braiins OS");
     }
 
     #[test]

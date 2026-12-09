@@ -10,6 +10,8 @@ Pool (`photond`)
 ## 0.2.0-rc1 (release candidate for the first mainnet test)
 
 Pool (`photond`)
+- Braiins OS+ (user agent `bosminer-plus-tuner/...`) is recognised as "Braiins OS" and listed with the other Braiins agents instead of as an unknown device.
+- Miners that require more than 12 version-rolling bits (Braiins OS+ sends `min-bit-count` 16) are granted the full mask `1fffe000` and run in extranonce mode. Before, the pool answered `version-rolling: false` and such a miner hung up after the configure step, so S19 class machines on Braiins OS+ never connected.
 - `test/sim_asic.py`: a simulated miner (standard library only, pure Python SHA-256d) that follows the announced extranonce size, asks for a low difficulty and submits the shares it finds, to try the pool with a given user agent (`python3 sim_asic.py HOST PORT ADDRESS.WORKER --agent bmminer/2.0.0`). A script that does not hash can never deliver a share.
 - Extranonce mode checked with the real cgminer 4.11.1 (subscribe accepted, merkle root equals the pool's) and under load (15,000 connections, 2,500 shares per second: no difference to header only mining; one share costs 2.67 us instead of 0.19 us). `loadtest --en2`, `AGENT` and `EN2` for `bench_stratum_fanout.py`. An agent of the list that is in extranonce mode needs four quick ends (not two) before it is tried without.
 - Automatic mode fallback: an address and user agent whose connections end without a share twice in a row within 15 s are tried with the other mode (header only mining or extranonce space) on the next connection; a connection with a share pins the mode that worked. Refused authorizations do not count. Test: `test/step40_mode_fallback.py`.
