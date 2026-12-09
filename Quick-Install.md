@@ -60,11 +60,13 @@ mkdir -p /opt && cd /opt                                  # the install director
 
 The firewall must allow the miner port `3333`, the node port `8333` and, for the complete stack, `80` and `443`. The complete stack script can set this up itself (`FIREWALL` in `stack.conf`).
 
+The mempool explorer is part of the branch `mempool` of this repository, so the commands below clone that branch (`git pull` then updates it); once it is merged, `main` is enough.
+
 This way needs your own payout addresses (or a wallet you set up yourself). For a complete setup including the encrypted wallet use the [complete stack](#101-complete-docker-stack-node-pool-https) instead, see [section 1a](#1a-which-way-to-install).
 
 ```bash
 cd /opt
-git clone https://github.com/kutlusoy/elektron-net-photonpool.git
+git clone --branch mempool https://github.com/kutlusoy/elektron-net-photonpool.git
 cd elektron-net-photonpool
 cp docker/photond.docker.toml photond.toml
 nano photond.toml            # set payout_addresses to your own be1q... addresses
@@ -123,7 +125,7 @@ Pruning is mandatory and automatic on Elektron Net; there is nothing to configur
 
 ```bash
 curl https://sh.rustup.rs -sSf | sh        # Rust toolchain, once
-git clone https://github.com/kutlusoy/elektron-net-photonpool.git
+git clone --branch mempool https://github.com/kutlusoy/elektron-net-photonpool.git
 cd elektron-net-photonpool
 cargo build --release
 cp photond.example.toml photond.toml
@@ -244,7 +246,7 @@ The public page is then served at `https://pool.example.org`; the admin API and 
 
 ```bash
 cd /opt
-git clone https://github.com/kutlusoy/elektron-net-photonpool.git     # skip if already cloned
+git clone --branch mempool https://github.com/kutlusoy/elektron-net-photonpool.git     # skip if already cloned
 cd elektron-net-photonpool/stack
 cp stack.conf.example stack.conf      # set at least DOMAIN, optionally POOL_NAME, EXPLORER_URL, fees ...
 ./install.sh
