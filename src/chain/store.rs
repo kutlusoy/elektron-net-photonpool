@@ -251,7 +251,7 @@ impl Store {
     pub fn graph(&self, from: i64, step: i64) -> Result<Vec<Value>> {
         let db = self.db.lock().unwrap();
         let mut q = db.prepare_cached(
-            "SELECT (time - ?1) / ?2, COUNT(*), AVG(difficulty), AVG(weight), AVG(fees), AVG(ntx), AVG(size), SUM(pq_out), SUM(pq_spends), MIN(time), MAX(time) FROM blocks WHERE time >= ?1 GROUP BY 1 ORDER BY 1",
+            "SELECT (time - ?1) / ?2, COUNT(*), AVG(difficulty), AVG(weight), AVG(fees), AVG(ntx), AVG(size), SUM(pq_out), SUM(pq_spends), MIN(time), MAX(time), AVG(subsidy) FROM blocks WHERE time >= ?1 GROUP BY 1 ORDER BY 1",
         )?;
         let rows = q
             .query_map(params![from, step], |r| {
@@ -259,7 +259,8 @@ impl Store {
                 let n: i64 = r.get(1)?;
                 let (difficulty, weight, fees, txs, size): (f64, f64, f64, f64, f64) = (r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?);
                 let (pq_out, pq_spends, first, last): (i64, i64, i64, i64) = (r.get(7)?, r.get(8)?, r.get(9)?, r.get(10)?);
-                Ok(json!({"t": from + b * step, "n": n, "difficulty": difficulty, "weight": weight, "fees": fees, "txs": txs, "size": size, "pqOutputs": pq_out, "pqSpends": pq_spends, "first": first, "last": last}))
+                let subsidy: f64 = r.get::<_, Option<f64>>(11)?.unwrap_or(0.0);
+                Ok(json!({"t": from + b * step, "subsidy": subsidy, "n": n, "difficulty": difficulty, "weight": weight, "fees": fees, "txs": txs, "size": size, "pqOutputs": pq_out, "pqSpends": pq_spends, "first": first, "last": last}))
             })?
             .collect::<std::result::Result<_, _>>()?;
         Ok(rows)
@@ -299,6 +300,40 @@ impl Store {
             })?
             .collect::<std::result::Result<_, _>>()?;
         Ok((total, rows))
+    }
+
+    /// Heights, rewards, fees and transaction count over the newest `n` blocks.
+    pub fn reward_stats(&self, n: u32) -> Result<Value> {
+        let db = self.db.lock().unwrap();
+        let (lo, hi, reward, fees, txs): (Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>) = db.query_row(
+            "SELECT MIN(height), MAX(height), SUM(subsidy + fees), SUM(fees), SUM(ntx) FROM (SELECT * FROM blocks ORDER BY height DESC LIMIT ?)", [n], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?;
+        Ok(json!({"startBlock": lo, "endBlock": hi, "totalReward": reward.unwrap_or(0), "totalFee": fees.unwrap_or(0), "totalTx": txs.unwrap_or(0)}))
+    }
+
+    /// The newest block at or before `ts`.
+    pub fn block_at_time(&self, ts: i64) -> Result<Option<Value>> {
+        let db = self.db.lock().unwrap();
+        let row = db.query_row("SELECT height, hash, time FROM blocks WHERE time <= ? ORDER BY time DESC LIMIT 1", [ts], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?)));
+        match row {
+            Ok((h, hash, t)) => Ok(Some(json!({"height": h, "hash": hash, "timestamp": t}))),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Blocks of one miner key (pool name, coinbase tag or address as `miners` names it), newest first, below `before` when given.
+    pub fn miner_blocks(&self, key: &str, before: Option<u32>, limit: i64) -> Result<Vec<Value>> {
+        let db = self.db.lock().unwrap();
+        let mut q = db.prepare_cached(
+            "SELECT b.height, b.hash, b.time, b.ntx, b.fees, b.size, b.weight FROM blocks b LEFT JOIN pool_attr p ON p.hash = b.hash
+             WHERE (CASE WHEN p.name IS NOT NULL THEN p.name WHEN b.tag != '' THEN b.tag ELSE b.cb_addr END) = ?1 AND b.height < ?2 ORDER BY b.height DESC LIMIT ?3",
+        )?;
+        let rows = q
+            .query_map(params![key, before.map_or(i64::MAX, i64::from), limit], |r| {
+                Ok(json!({"height": r.get::<_, i64>(0)?, "hash": r.get::<_, String>(1)?, "time": r.get::<_, i64>(2)?, "nTx": r.get::<_, Option<i64>>(3)?.unwrap_or(0), "totalFees": r.get::<_, Option<i64>>(4)?.unwrap_or(0), "size": r.get::<_, Option<i64>>(5)?.unwrap_or(0), "weight": r.get::<_, Option<i64>>(6)?.unwrap_or(0)}))
+            })?
+            .collect::<std::result::Result<_, _>>()?;
+        Ok(rows)
     }
 
     /// The first block of every difficulty epoch in the history, newest first, with the change against the epoch before it (when that one is stored too).

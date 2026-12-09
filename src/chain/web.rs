@@ -241,6 +241,30 @@ fn compat_routes() -> Router<Arc<Chain>> {
         .route("/api/v1/prices", get(move |State(c): S| async move { Json(k::prices(&c.fiat_view(), now())) }))
         .route("/api/v1/historical-price", get(move |State(c): S| async move { Json(json!({"prices": [k::prices(&c.fiat_view(), now())], "exchangeRates": {}})) }))
         .route("/api/v1/ws", get(ws))
+        .route("/api/block/:hash/header", get(|State(c): S, Path(id): Path<String>| async move { text_error(c.block_header_hex(&id).await) }))
+        .route("/api/block/:hash/txid/:index", get(|State(c): S, Path((id, i)): Path<(String, usize)>| async move { text_error(c.block_txid_at(&id, i).await) }))
+        .route("/api/v1/block/:hash", get(|State(c): S, Path(id): Path<String>| async move { reply(c.block(&id).await.map(|b| k::block(&b))) }))
+        .route("/api/v1/block/:hash/summary", get(|State(c): S, Path(id): Path<String>| async move { reply(c.block_cells(&id).await.map(|v| k::block_summary(&v))) }))
+        .route("/api/v1/blocks-bulk/:min/:max", get(|State(c): S, Path((lo, hi)): Path<(u32, u32)>| async move { compat_bulk(&c, lo, Some(hi)).await }))
+        .route("/api/v1/blocks-bulk/:min", get(|State(c): S, Path(lo): Path<u32>| async move { compat_bulk(&c, lo, None).await }))
+        .route("/api/tx/:txid/merkle-proof", get(|State(c): S, Path(t): Path<String>| async move { reply(c.merkle_proof(&t).await) }))
+        .route("/api/tx/:txid/merkleblock-proof", get(|State(c): S, Path(t): Path<String>| async move { text_error(c.merkleblock_proof(&t).await) }))
+        .route("/api/txs/outspends", get(|State(c): S, Query(q): Query<HashMap<String, String>>| async move { reply(c.outspends_bulk(&id_list(&q, "txids")).await) }))
+        .route("/api/v1/transaction-times", get(|State(c): S, Query(q): Query<HashMap<String, String>>| async move { Json(c.transaction_times(&id_list(&q, "txId[]")).await) }))
+        .route("/api/v1/tx/:txid/rbf", get(|State(c): S, Path(t): Path<String>| async move { reply(c.rbf_history(&t).await) }))
+        .route("/api/v1/fullrbf/replacements", get(|State(c): S| async move { Json(Value::Array(k::replacements(&c.replaced().await).as_array().into_iter().flatten().filter(|r| r["fullRbf"] == json!(true)).cloned().collect())) }))
+        .route("/api/address/:addr/txs/summary", get(|State(c): S, Path(a): Path<String>| async move { reply(c.compat_address_split(&a, true, None).await.map(|v| k::address_summary(&v))) }))
+        .route("/api/v1/mining/reward-stats/:n", get(|State(c): S, Path(n): Path<u32>| async move { reply(c.reward_stats_n(n).await) }))
+        .route("/api/v1/mining/blocks/timestamp/:ts", get(|State(c): S, Path(ts): Path<i64>| async move { reply(c.block_at_time_ts(ts).await) }))
+        .route("/api/v1/mining/blocks/fees/:period", get(|State(c): S, Path(p): Path<String>| async move { reply(c.graphs(k::range_of(&p)).await.map(|g| k::mining_fees(&g))) }))
+        .route("/api/v1/mining/blocks/rewards/:period", get(|State(c): S, Path(p): Path<String>| async move { reply(c.graphs(k::range_of(&p)).await.map(|g| k::mining_rewards(&g))) }))
+        .route("/api/v1/mining/blocks/sizes-weights/:period", get(|State(c): S, Path(p): Path<String>| async move { reply(c.graphs(k::range_of(&p)).await.map(|g| k::mining_sizes(&g))) }))
+        .route("/api/v1/mining/pool/:slug", get(|State(c): S, Path(slug): Path<String>| async move { reply(c.pool_page(&slug).await) }))
+        .route("/api/v1/mining/pool/:slug/blocks", get(|State(c): S, Path(slug): Path<String>| async move { reply(c.pool_blocks(&slug, None).await) }))
+        .route("/api/v1/mining/pool/:slug/blocks/:height", get(|State(c): S, Path((slug, h)): Path<(String, u32)>| async move { reply(c.pool_blocks(&slug, Some(h)).await) }))
+        .route("/api/v1/mining/difficulty-adjustments/:interval", get(|State(c): S, Path(_i): Path<String>| async move { Json(k::difficulty_adjustments(&c.difficulty_history().await)) }))
+        .route("/api/v1/statistics/:interval", get(|State(c): S, Path(i): Path<String>| async move { reply(c.mempool_graph(k::range_of(&i)).await.map(|g| k::statistics(&g))) }))
+        .route("/api/v1/backend-info", get(|State(c): S| async move { Json(json!({"hostname": c.name, "version": crate::version::release(), "gitCommit": "", "lightning": false})) }))
         .route("/api/tx", post(compat_broadcast))
         .route("/api/address/:addr", get(|State(c): S, Path(a): Path<String>| async move { reply(c.address(&a).await.map(|v| k::address(&v))) }))
         .route("/api/address/:addr/txs", get(|State(c): S, Path(a): Path<String>, Query(q): Query<HashMap<String, String>>| async move {
@@ -357,6 +381,16 @@ async fn compat_blocks(c: &Chain, from: Option<u32>) -> Response {
         out.push(super::compat::block(&block_json(c, b)));
     }
     Json(Value::Array(out)).into_response()
+}
+
+/// The ids of a query value, comma separated; the same key may also repeat.
+fn id_list(q: &HashMap<String, String>, key: &str) -> Vec<String> {
+    q.get(key).map(|v| v.split(',').map(|s| s.trim().to_string()).filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())).collect()).unwrap_or_default()
+}
+
+async fn compat_bulk(c: &Chain, lo: u32, hi: Option<u32>) -> Response {
+    let list = c.blocks_bulk(lo, hi).await;
+    Json(Value::Array(list.iter().map(|b| super::compat::block(&block_json(c, b))).collect())).into_response()
 }
 
 /// `POST /api/tx`: the raw hex as body, the answer is the txid as text (mempool.space behaviour).

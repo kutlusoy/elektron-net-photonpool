@@ -351,7 +351,7 @@ impl Chain {
             (w, json!([t["txid"], w, fee, cell_flags(t), out]))
         }).collect();
         let total = cells.len();
-        cells.sort_by(|a, b| b.0.cmp(&a.0));
+        cells.sort_by_key(|c| std::cmp::Reverse(c.0));
         cells.truncate(CELL_LIMIT);
         Ok(json!({"hash": hash, "total": total, "cells": cells.into_iter().map(|c| c.1).collect::<Vec<_>>()}))
     }

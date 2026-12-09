@@ -44,7 +44,10 @@ pub fn block(b: &Value) -> Value {
         "id": b["hash"], "height": b["height"], "version": b["version"], "timestamp": b["time"], "tx_count": b["nTx"], "size": b["size"], "weight": b["weight"],
         "merkle_root": b["merkleRoot"], "previousblockhash": b["prev"], "mediantime": b["medianTime"], "nonce": b["nonce"],
         "bits": u32::from_str_radix(b["bits"].as_str().unwrap_or("0"), 16).unwrap_or(0), "difficulty": b["difficulty"],
-        "extras": {"totalFees": b["totalFees"], "medianFee": b["medianFee"], "feeRange": b["feeRange"], "pool": b["pool"].as_str().map(|n| json!({"name": n}))},
+        "extras": {"totalFees": b["totalFees"], "medianFee": b["medianFee"], "feeRange": b["feeRange"], "avgFee": b["avgFee"], "avgFeeRate": b["avgFee"], "reward": b["subsidy"].as_i64().zip(b["totalFees"].as_i64()).map(|(s, f)| s + f),
+                    "virtualSize": b["weight"].as_u64().map(|w| w / 4),
+                    "coinbaseAddress": b["coinbase"]["outputs"].get(0).map(|o| o["address"].clone()), "coinbaseSignatureAscii": b["coinbase"]["tag"],
+                    "pool": b["pool"].as_str().map(|n| json!({"name": n, "slug": n}))},
     })
 }
 
@@ -142,6 +145,64 @@ pub fn hashrate(g: &Value) -> Value {
     json!({"hashrates": hashrates, "difficulty": difficulty, "currentHashrate": hashrates.last().map(|h| h["avgHashrate"].clone()), "currentDifficulty": difficulty.last().map(|d| d["difficulty"].clone())})
 }
 
+/// `/api/address/:addr/txs/summary`
+pub fn address_summary(txs: &Value) -> Value {
+    Value::Array(txs.as_array().into_iter().flatten().map(|t| json!({"txid": t["txid"], "height": t["status"]["block_height"], "time": t["status"]["block_time"], "value": t["vout"].as_array().map_or(0, |o| o.iter().filter_map(|x| x["value"].as_i64()).sum::<i64>())})).collect())
+}
+
+/// `/api/v1/mining/blocks/fees/:period`
+pub fn mining_fees(g: &Value) -> Value {
+    Value::Array(g["points"].as_array().into_iter().flatten().map(|p| json!({"avgHeight": Value::Null, "timestamp": p["t"], "avgFees": p["fees"].as_f64().unwrap_or(0.0).round(), "USD": 0})).collect())
+}
+
+/// `/api/v1/mining/blocks/rewards/:period`
+pub fn mining_rewards(g: &Value) -> Value {
+    Value::Array(g["points"].as_array().into_iter().flatten().map(|p| json!({"avgHeight": Value::Null, "timestamp": p["t"], "avgRewards": (p["fees"].as_f64().unwrap_or(0.0) + p["subsidy"].as_f64().unwrap_or(0.0)).round(), "USD": 0})).collect())
+}
+
+/// `/api/v1/mining/blocks/sizes-weights/:period`
+pub fn mining_sizes(g: &Value) -> Value {
+    let pts = g["points"].as_array().cloned().unwrap_or_default();
+    json!({
+        "sizes": pts.iter().map(|p| json!({"avgHeight": Value::Null, "timestamp": p["t"], "avgSize": p["size"].as_f64().unwrap_or(0.0).round()})).collect::<Vec<_>>(),
+        "weights": pts.iter().map(|p| json!({"avgHeight": Value::Null, "timestamp": p["t"], "avgWeight": p["weight"].as_f64().unwrap_or(0.0).round()})).collect::<Vec<_>>(),
+    })
+}
+
+/// `/api/v1/statistics/:interval`: the mempool history, newest first.
+pub fn statistics(g: &Value) -> Value {
+    let mut rows: Vec<Value> = g["points"].as_array().into_iter().flatten().map(|p| {
+        let vsize = p["vsize"].as_f64().unwrap_or(0.0);
+        json!({"added": p["t"], "unconfirmed_transactions": p["count"].as_f64().unwrap_or(0.0).round(), "tx_per_second": 0, "vbytes_per_second": 0,
+               "mempool_byte_weight": (vsize * 4.0).round(), "total_fee": p["fees"].as_f64().unwrap_or(0.0).round(), "vsize": vsize.round()})
+    }).collect();
+    rows.reverse();
+    Value::Array(rows)
+}
+
+/// `/api/v1/block/:hash/summary` from the block map cells `[txid, weight, fee, flags, out]`.
+pub fn block_summary(c: &Value) -> Value {
+    Value::Array(c["cells"].as_array().into_iter().flatten().map(|x| {
+        let vsize = (x[1].as_u64().unwrap_or(0) + 3) / 4;
+        let fee = x[2].as_i64().unwrap_or(0);
+        json!({"txid": x[0], "fee": fee, "vsize": vsize, "value": x[4], "rate": if vsize > 0 { fee as f64 / vsize as f64 } else { 0.0 }, "flags": x[3]})
+    }).collect())
+}
+
+/// `/api/v1/mining/pool/:slug`
+pub fn pool_detail(slug: &str, all: &Value, day: &Value, week: &Value) -> Option<Value> {
+    let find = |m: &Value| m["miners"].as_array().into_iter().flatten().find(|p| p["key"] == slug).cloned();
+    let a = find(all)?;
+    let count = |m: &Value| find(m).map_or(0, |p| p["blocks"].as_u64().unwrap_or(0));
+    let share = |m: &Value| { let t = m["total"]["blocks"].as_u64().unwrap_or(0); if t > 0 { count(m) as f64 / t as f64 } else { 0.0 } };
+    Some(json!({
+        "pool": {"id": 0, "name": slug, "link": "", "slug": slug, "addresses": a["address"].as_str().filter(|x| !x.is_empty()).map(|x| vec![x]).unwrap_or_default(), "regexes": []},
+        "blockCount": {"all": count(all), "24h": count(day), "1w": count(week)},
+        "blockShare": {"all": share(all), "24h": share(day), "1w": share(week)},
+        "estimatedHashrate": Value::Null, "reportedHashrate": Value::Null, "totalReward": a["fees"].as_i64().unwrap_or(0) + a["subsidy"].as_i64().unwrap_or(0),
+    }))
+}
+
 /// `/api/v1/mining/difficulty-adjustments`: `[time, height, difficulty, change factor]`, newest first.
 pub fn difficulty_adjustments(h: &Value) -> Value {
     Value::Array(h.as_array().into_iter().flatten().map(|a| json!([a["time"], a["height"], a["difficulty"], a["changePct"].as_f64().map(|c| 1.0 + c / 100.0)])).collect())
@@ -173,9 +234,126 @@ pub fn cpfp(t: &Value) -> Value {
     json!({"ancestors": list(&c["ancestors"]), "descendants": list(&c["descendants"]), "effectiveFeePerVsize": c["effectiveRate"]})
 }
 
+/// The sibling hashes (display byte order) of the leaf at `pos`, bottom up.
+pub fn merkle_branch(ids: &[String], mut pos: usize) -> Vec<String> {
+    use sha2::{Digest, Sha256};
+    let rev = |h: &str| -> Vec<u8> { let mut b = hex::decode(h).unwrap_or_default(); b.reverse(); b };
+    let mut level: Vec<Vec<u8>> = ids.iter().map(|i| rev(i)).collect();
+    let mut out = Vec::new();
+    while level.len() > 1 {
+        if level.len() % 2 == 1 {
+            level.push(level[level.len() - 1].clone());
+        }
+        let mut sib = level[pos ^ 1].clone();
+        sib.reverse();
+        out.push(hex::encode(sib));
+        level = level.chunks(2).map(|p| Sha256::digest(Sha256::digest([p[0].as_slice(), p[1].as_slice()].concat())).to_vec()).collect();
+        pos /= 2;
+    }
+    out
+}
+
 const ADDRESS_TXS: usize = 25;
 
 impl Chain {
+    /// `/api/block/:hash/header`: the 80 byte header, hex.
+    pub async fn block_header_hex(&self, id: &str) -> Res<String> {
+        let hash = self.block(id).await?["hash"].as_str().unwrap_or("").to_string();
+        let v = self.rpc_opt("getblockheader", json!([hash, false])).await?.ok_or(DetailError::NotFound)?;
+        v.as_str().map(String::from).ok_or(DetailError::NotFound)
+    }
+
+    /// `/api/block/:hash/txid/:index`
+    pub async fn block_txid_at(&self, id: &str, index: usize) -> Res<String> {
+        self.block_txids(id).await?.get(index).and_then(Value::as_str).map(String::from).ok_or(DetailError::NotFound)
+    }
+
+    /// `/api/tx/:txid/merkle-proof`: the sibling hashes from the transaction up to the merkle root of its block.
+    pub async fn merkle_proof(&self, txid: &str) -> Res<Value> {
+        let t = self.tx(txid, None).await?;
+        let hash = t["status"]["hash"].as_str().ok_or(DetailError::NotFound)?.to_string();
+        let ids = self.block_txids(&hash).await?;
+        let ids: Vec<String> = ids.as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect();
+        let pos = ids.iter().position(|i| i == txid).ok_or(DetailError::NotFound)?;
+        Ok(json!({"block_height": t["status"]["height"], "merkle": merkle_branch(&ids, pos), "pos": pos}))
+    }
+
+    /// `/api/tx/:txid/merkleblock-proof`: the node's `gettxoutproof`, hex.
+    pub async fn merkleblock_proof(&self, txid: &str) -> Res<String> {
+        let v = self.rpc_opt("gettxoutproof", json!([[txid]])).await?.ok_or(DetailError::NotFound)?;
+        v.as_str().map(String::from).ok_or(DetailError::NotFound)
+    }
+
+    /// `/api/txs/outspends`: `outspends` for several transactions, at most 50.
+    pub async fn outspends_bulk(&self, txids: &[String]) -> Res<Value> {
+        let mut out = Vec::new();
+        for t in txids.iter().take(50) {
+            out.push(self.outspends(t).await.unwrap_or(Value::Array(vec![])));
+        }
+        Ok(Value::Array(out))
+    }
+
+    /// `/api/v1/transaction-times`: when the mempool first saw each transaction, 0 for none.
+    pub async fn transaction_times(&self, txids: &[String]) -> Value {
+        let mut out = Vec::new();
+        for t in txids.iter().take(50) {
+            let e = self.rpc_opt("getmempoolentry", json!([t])).await.ok().flatten();
+            out.push(e.and_then(|e| e["time"].as_u64()).unwrap_or(0));
+        }
+        json!(out)
+    }
+
+    /// `/api/v1/tx/:txid/rbf`: what this transaction replaced and what replaced it.
+    pub async fn rbf_history(&self, txid: &str) -> Res<Value> {
+        let t = self.tx(txid, None).await?;
+        let by = t["replaced"]["by"].clone();
+        let replaces: Vec<Value> = t["replaces"].as_array().cloned().unwrap_or_default();
+        let node = |r: &Value| json!({"tx": {"txid": r["txid"], "fee": r["fee"], "vsize": r["vsize"], "value": 0, "rate": 0, "fullRbf": r["signalled"] != json!(true)}, "time": r["time"], "interval": 0, "fullRbf": r["signalled"] != json!(true), "replaces": []});
+        Ok(json!({"replacements": if by.is_null() { Value::Null } else { json!({"tx": {"txid": by}, "time": t["replaced"]["time"], "fullRbf": t["replaced"]["signalled"] != json!(true), "replaces": [node(&t["replaced"])]}) },
+                  "replaces": replaces.iter().filter_map(|r| r["txid"].as_str()).collect::<Vec<_>>()}))
+    }
+
+    /// `/api/v1/mining/reward-stats/:n`
+    pub async fn reward_stats_n(&self, n: u32) -> Res<Value> {
+        self.store_need()?;
+        Ok(self.store_call(move |s| s.reward_stats(n.clamp(1, 10_000))).await?)
+    }
+
+    /// `/api/v1/mining/blocks/timestamp/:ts`
+    pub async fn block_at_time_ts(&self, ts: i64) -> Res<Value> {
+        self.store_need()?;
+        self.store_call(move |s| s.block_at_time(ts)).await?.ok_or(DetailError::NotFound)
+    }
+
+    /// `/api/v1/mining/pool/:slug`
+    pub async fn pool_page(&self, slug: &str) -> Res<Value> {
+        let (all, day, week) = (self.mining("all").await?, self.mining("1d").await?, self.mining("7d").await?);
+        pool_detail(slug, &all, &day, &week).ok_or(DetailError::NotFound)
+    }
+
+    /// `/api/v1/mining/pool/:slug/blocks[/:height]`
+    pub async fn pool_blocks(&self, slug: &str, before: Option<u32>) -> Res<Value> {
+        self.store_need()?;
+        let key = slug.to_string();
+        let rows = self.store_call(move |s| s.miner_blocks(&key, before, 10)).await?;
+        Ok(Value::Array(rows.iter().map(|b| json!({"id": b["hash"], "height": b["height"], "timestamp": b["time"], "tx_count": b["nTx"], "size": b["size"], "weight": b["weight"], "extras": {"totalFees": b["totalFees"]}})).collect()))
+    }
+
+    /// `/api/v1/blocks-bulk/:min/:max`: up to 100 blocks, newest first.
+    pub async fn blocks_bulk(&self, min: u32, max: Option<u32>) -> Vec<super::blocks::BlockInfo> {
+        let tip = self.snapshot().c.tip.height;
+        let hi = max.unwrap_or(tip).min(tip);
+        let lo = min.max(hi.saturating_sub(99));
+        futures_util::future::join_all((lo..=hi).rev().map(|h| self.block_info(h))).await.into_iter().filter_map(Result::ok).collect()
+    }
+
+    fn store_need(&self) -> Res<()> {
+        if self.store.is_none() {
+            return Err(DetailError::Bad("the history store is switched off"));
+        }
+        Ok(())
+    }
+
     /// Transaction ids of a block, in block order.
     pub async fn block_txids(&self, id: &str) -> Res<Value> {
         let hash = self.block(id).await?["hash"].as_str().unwrap_or("").to_string();
@@ -331,5 +509,29 @@ mod tests {
         let h = hashrate(&g);
         assert_eq!(h["hashrates"].as_array().unwrap().len(), 1);
         assert_eq!(h["currentHashrate"].as_f64(), Some(2.0 * 4294967296.0 / 300.0));
+    }
+
+    #[test]
+    fn a_merkle_branch_hashes_up_to_the_root() {
+        use sha2::{Digest, Sha256};
+        let ids: Vec<String> = (1..=3u8).map(|n| hex::encode([n; 32])).collect();
+        let branch = merkle_branch(&ids, 2);
+        assert_eq!(branch.len(), 2);
+        assert_eq!(branch[0], ids[2]);
+        let dbl = |a: &[u8], b: &[u8]| Sha256::digest(Sha256::digest([a, b].concat())).to_vec();
+        let leaf = |i: &str| { let mut v = hex::decode(i).unwrap(); v.reverse(); v };
+        let left = dbl(&leaf(&ids[0]), &leaf(&ids[1]));
+        let mut want = left.clone();
+        want.reverse();
+        assert_eq!(branch[1], hex::encode(want));
+    }
+
+    #[test]
+    fn the_block_summary_derives_vsize_and_rate() {
+        let c = json!({"cells": [["aa", 601, 1500, 2, 9000]]});
+        let s = block_summary(&c);
+        assert_eq!(s[0]["vsize"], 151);
+        assert_eq!(s[0]["fee"], 1500);
+        assert!((s[0]["rate"].as_f64().unwrap() - 1500.0 / 151.0).abs() < 1e-9);
     }
 }
