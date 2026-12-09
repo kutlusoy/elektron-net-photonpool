@@ -432,5 +432,7 @@ I18n.add('es', 'Español', {
  "WATCHING": "VIGILANDO",
  "balance (node)": "saldo (nodo)",
  "indexed balance": "saldo del índice",
- "the newest {n} of {m} unspent outputs are listed": "las {n} salidas no gastadas más recientes de {m}"
+ "the newest {n} of {m} unspent outputs are listed": "las {n} salidas no gastadas más recientes de {m}",
+ "issued before": "emitido antes",
+ "no new coins": "sin monedas nuevas"
 });

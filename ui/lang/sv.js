@@ -432,5 +432,7 @@ I18n.add('sv', 'Svenska', {
  "WATCHING": "BEVAKAR",
  "balance (node)": "saldo (nod)",
  "indexed balance": "saldo enligt index",
- "the newest {n} of {m} unspent outputs are listed": "de senaste {n} av {m} ej spenderade utgångarna"
+ "the newest {n} of {m} unspent outputs are listed": "de senaste {n} av {m} ej spenderade utgångarna",
+ "issued before": "utgivet före",
+ "no new coins": "inga nya mynt"
 });

@@ -74,6 +74,9 @@ with Harness("step17") as h:
         h.check("the public listener serves fee estimates", get(PUBLIC, "/api/v1/fees/recommended")[0] == 200)
         h.check("the admin listener does not serve the compatibility paths", get(ADMIN, "/api/v1/fees/recommended")[0] == 404)
         h.check("the admin listener keeps the native explorer API", get(ADMIN, "/explorer/v1/info")[0] == 200)
+        st, dv = get(ADMIN, "/explorer/v1/difficulty")
+        sc = dv["halving"]["schedule"] if st == 200 else []
+        h.check("the halving schedule runs to the last era", len(sc) > 20 and sc[-1]["subsidy"] == 0 and sc[0]["subsidy"] > sc[1]["subsidy"] > 0 and sc[1]["issued"] > sc[0]["issued"], str(len(sc)))
         best = None
         a = encode_segwit_address("rbe", 0, list(prog(1)))
         h.node.rpc("generatetodescriptor", 3, f"addr({a})")

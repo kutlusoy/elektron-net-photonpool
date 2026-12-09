@@ -432,5 +432,7 @@ I18n.add('el', 'Ελληνικά', {
  "WATCHING": "ΠΑΡΑΚΟΛΟΥΘΕΙ",
  "balance (node)": "υπόλοιπο (κόμβος)",
  "indexed balance": "υπόλοιπο ευρετηρίου",
- "the newest {n} of {m} unspent outputs are listed": "τα νεότερα {n} από {m} ανεκτέλεστα outputs"
+ "the newest {n} of {m} unspent outputs are listed": "τα νεότερα {n} από {m} ανεκτέλεστα outputs",
+ "issued before": "εκδόθηκαν πριν",
+ "no new coins": "χωρίς νέα νομίσματα"
 });

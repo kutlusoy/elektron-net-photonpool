@@ -432,5 +432,7 @@ I18n.add('fr', 'Français', {
  "WATCHING": "SURVEILLANCE",
  "balance (node)": "solde (nœud)",
  "indexed balance": "solde de l'index",
- "the newest {n} of {m} unspent outputs are listed": "les {n} sorties non dépensées les plus récentes sur {m}"
+ "the newest {n} of {m} unspent outputs are listed": "les {n} sorties non dépensées les plus récentes sur {m}",
+ "issued before": "émis avant",
+ "no new coins": "plus de nouvelles pièces"
 });

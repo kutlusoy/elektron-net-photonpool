@@ -432,5 +432,7 @@ I18n.add('it', 'Italiano', {
  "WATCHING": "OSSERVANDO",
  "balance (node)": "saldo (nodo)",
  "indexed balance": "saldo dell'indice",
- "the newest {n} of {m} unspent outputs are listed": "le {n} uscite non spese più recenti su {m}"
+ "the newest {n} of {m} unspent outputs are listed": "le {n} uscite non spese più recenti su {m}",
+ "issued before": "emesso prima",
+ "no new coins": "nessuna nuova moneta"
 });

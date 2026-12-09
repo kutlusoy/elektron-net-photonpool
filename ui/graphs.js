@@ -368,7 +368,7 @@ Views.mining = (() => {
 /* ---------- difficulty and halving ---------- */
 Views.difficulty = (() => {
   const timers = [];
-  let plot = null, ro = null, dchart = null;
+  let plot = null, ro = null, dchart = null, sched = [], schedShown = 6;
 
   const TEMPLATE = () => `<div class="statusline" id="statusline" role="status" aria-live="off"></div>
     <main class="ex">
@@ -402,7 +402,16 @@ Views.difficulty = (() => {
       kv(T('issued'), `<span class="hl">${amt(h.issued)} ${unitName()}</span>`), kv(T('share of the maximum'), FMT.pct((h.issued / h.maxSupply) * 100)), kv(T('maximum'), amt(h.maxSupply) + ' ' + unitName()), kv(T('still to come'), amt(h.maxSupply - h.issued) + ' ' + unitName()),
     ].join('')}<p class="dim">${esc(T('Fees, lost coins and unspendable outputs are not counted.'))}</p></div></section>`;
     $('#statusline').innerHTML = `<span>${esc(T('net'))} <b>${esc(i.network || '')}</b></span><span>${esc(T('difficulty'))} <b>${FMT.diff(d.difficulty)}</b></span><span>${esc(T('adjustment'))} <b>${sign(e.changePct)}</b></span>`;
-    $('#d-sched').innerHTML = `<table class="xt"><thead><tr>${['era', 'at block', 'subsidy', 'date'].map((c) => `<th>${esc(T(c))}</th>`).join('')}</tr></thead><tbody>${h.schedule.map((x) => `<tr><td data-label="${esc(T('era'))}">${num(x.era)}</td><td data-label="${esc(T('at block'))}">${num(x.height)}</td><td data-label="${esc(T('subsidy'))}">${amt(x.subsidy)} ${unitName()}</td><td data-label="${esc(T('date'))}">${esc(stamp(x.estTime))}</td></tr>`).join('')}</tbody></table>`;
+    sched = h.schedule;
+    schedule();
+  }
+
+  function schedule() {
+    const list = sched.slice(0, schedShown);
+    $('#d-sched').innerHTML = `<table class="xt"><thead><tr>${['era', 'at block', 'subsidy', 'issued before', 'date'].map((c) => `<th>${esc(T(c))}</th>`).join('')}</tr></thead><tbody>${list.map((x) => `<tr><td data-label="${esc(T('era'))}">${num(x.era)}</td><td data-label="${esc(T('at block'))}">${num(x.height)}</td><td data-label="${esc(T('subsidy'))}">${x.subsidy ? amt(x.subsidy) + ' ' + unitName() : esc(T('no new coins'))}</td><td data-label="${esc(T('issued before'))}">${amt(x.issued)} ${unitName()}</td><td data-label="${esc(T('date'))}">${esc(stamp(x.estTime))}</td></tr>`).join('')}</tbody></table>`
+      + (sched.length > schedShown ? `<div class="more"><button type="button" id="d-schedmore">${esc(T('LOAD MORE'))} (${num(sched.length - schedShown)})</button></div>` : '');
+    const b = $('#d-schedmore');
+    if (b) b.addEventListener('click', () => { schedShown += 12; schedule(); });
   }
 
   function history(list) {
@@ -428,6 +437,7 @@ Views.difficulty = (() => {
     root.innerHTML = TEMPLATE();
     Ex.bindSearch(root);
     dchart = Dual.mount($('#d-dc'), $('#d-dt'));
+    schedShown = 6;
     plot = Plot.mount($('#d-gc'), $('#d-gt'), { fmt: FMT.diff, label: T('DIFFICULTY') });
     if (window.ResizeObserver) { ro = new ResizeObserver(() => { plot.redraw(); dchart.redraw(); }); ro.observe(root); }
     Modules.ready.then(load);

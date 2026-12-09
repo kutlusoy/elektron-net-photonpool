@@ -432,5 +432,7 @@ I18n.add('tr', 'Türkçe', {
  "WATCHING": "İZLENİYOR",
  "balance (node)": "bakiye (düğüm)",
  "indexed balance": "dizin bakiyesi",
- "the newest {n} of {m} unspent outputs are listed": "{m} harcanmamış çıktıdan en yeni {n} tanesi"
+ "the newest {n} of {m} unspent outputs are listed": "{m} harcanmamış çıktıdan en yeni {n} tanesi",
+ "issued before": "öncesinde basılan",
+ "no new coins": "yeni coin yok"
 });

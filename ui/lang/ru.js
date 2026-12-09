@@ -432,5 +432,7 @@ I18n.add('ru', 'Русский', {
  "WATCHING": "СЛЕЖУ",
  "balance (node)": "баланс (узел)",
  "indexed balance": "баланс по индексу",
- "the newest {n} of {m} unspent outputs are listed": "новейшие {n} из {m} непотраченных выходов"
+ "the newest {n} of {m} unspent outputs are listed": "новейшие {n} из {m} непотраченных выходов",
+ "issued before": "выпущено ранее",
+ "no new coins": "новые монеты не выпускаются"
 });

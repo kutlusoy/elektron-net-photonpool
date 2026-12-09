@@ -432,5 +432,7 @@ I18n.add('nl', 'Nederlands', {
  "WATCHING": "VOLGT",
  "balance (node)": "saldo (node)",
  "indexed balance": "saldo volgens index",
- "the newest {n} of {m} unspent outputs are listed": "de nieuwste {n} van {m} niet-bestede outputs"
+ "the newest {n} of {m} unspent outputs are listed": "de nieuwste {n} van {m} niet-bestede outputs",
+ "issued before": "eerder uitgegeven",
+ "no new coins": "geen nieuwe munten"
 });

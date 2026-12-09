@@ -451,12 +451,14 @@ fn difficulty_view(s: &Content) -> Value {
     let e = &s.epoch;
     let h = s.tip.height;
     let next_halving = (h / HALVING_INTERVAL + 1) * HALVING_INTERVAL;
-    let schedule: Vec<Value> = (1..=6u32)
-        .map(|k| {
-            let at = (h / HALVING_INTERVAL + k) * HALVING_INTERVAL;
-            json!({"era": at / HALVING_INTERVAL, "height": at, "subsidy": subsidy(at), "estTime": s.tip.time + (at - h) as u64 * BLOCK_SPACING})
-        })
-        .collect();
+    let mut schedule: Vec<Value> = Vec::new();
+    for k in 1..=64u32 {
+        let at = (h / HALVING_INTERVAL + k) * HALVING_INTERVAL;
+        schedule.push(json!({"era": at / HALVING_INTERVAL, "height": at, "subsidy": subsidy(at), "issued": issued(at - 1), "estTime": s.tip.time + (at - h) as u64 * BLOCK_SPACING}));
+        if subsidy(at) == 0 {
+            break;
+        }
+    }
     let pace = (e.blocks_in > 0 && s.tip.time > e.start_time).then(|| (s.tip.time - e.start_time) as f64 / e.blocks_in as f64);
     json!({
         "difficulty": s.difficulty,
