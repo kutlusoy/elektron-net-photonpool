@@ -24,6 +24,7 @@ pub struct Pools {
     cache: Option<PathBuf>,
     list: RwLock<HashMap<String, String>>,
     names: RwLock<HashMap<String, String>>,
+    own: RwLock<HashMap<String, String>>,
     pending: Mutex<Vec<(String, String, Instant)>>,
 }
 
@@ -38,11 +39,19 @@ impl Pools {
     pub fn new(cfg: &crate::config::Config) -> Self {
         let base = cfg.registry.url.trim().trim_end_matches('/').to_string();
         let cache = (!cfg.explorer.db_path.is_empty()).then(|| std::path::Path::new(&cfg.explorer.db_path).with_file_name("pools-registry.txt"));
-        Self { client: http_client(), base, enabled: cfg.explorer.pool_names, cache, list: RwLock::default(), names: RwLock::default(), pending: Mutex::default() }
+        Self { client: http_client(), base, enabled: cfg.explorer.pool_names, cache, list: RwLock::default(), names: RwLock::default(), own: RwLock::default(), pending: Mutex::default() }
     }
 
     pub fn name_of(&self, hash: &str) -> Option<String> {
-        self.names.read().unwrap().get(hash).cloned()
+        self.names.read().unwrap().get(hash).cloned().or_else(|| self.own.read().unwrap().get(hash).cloned())
+    }
+
+    /// Blocks found by the pool running in this process need no registry: its own ledger names them.
+    pub fn set_own(&self, name: &str, hashes: impl Iterator<Item = String>) {
+        let mut m = self.own.write().unwrap();
+        for h in hashes {
+            m.insert(h.to_ascii_lowercase(), name.to_string());
+        }
     }
 
     pub fn pool_count(&self) -> usize {
@@ -94,6 +103,10 @@ fn is_hash(s: &str) -> bool {
 }
 
 impl Chain {
+    pub fn name_own_blocks(&self, name: &str, hashes: impl Iterator<Item = String>) {
+        self.pools.set_own(name, hashes);
+    }
+
     /// Handles one report: Ok(true) attributed, Ok(false) not (yet) attributed.
     pub async fn pool_report(&self, name: &str, hash: &str) -> Result<bool, ReportError> {
         let name = name.trim();

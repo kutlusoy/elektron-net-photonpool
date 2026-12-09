@@ -118,6 +118,19 @@ async fn run(pool: std::sync::Arc<Pool>) -> Result<()> {
         tokio::spawn(c.clone().fiat_run());
         tokio::spawn(c.clone().pending_run());
         pool.event("info", "explorer module running".into());
+        let (p, c2) = (pool.clone(), c.clone());
+        tokio::spawn(async move {
+            let name = if p.cfg.registry.name.trim().is_empty() { p.cfg.public.name.trim().to_string() } else { p.cfg.registry.name.trim().to_string() };
+            if name.is_empty() {
+                return;
+            }
+            loop {
+                if let Ok(rows) = p.ledger.call(|c| ledger::recent_blocks(c, 2000)).await {
+                    c2.name_own_blocks(&name, rows.into_iter().map(|r| r.hash));
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+            }
+        });
         Some(c)
     } else {
         None
