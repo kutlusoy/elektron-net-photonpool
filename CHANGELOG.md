@@ -2,10 +2,6 @@
 
 ## Unreleased
 
-Pool
-- Miners that require more than 12 version-rolling bits (Braiins OS+ sends `min-bit-count` 16) are granted the full mask `1fffe000` and run in extranonce mode. Before, the pool answered `version-rolling: false` and such a miner hung up after the configure step, so S19 class machines on Braiins OS+ never connected.
-- Braiins OS+ (user agent `bosminer-plus-tuner/...`) is recognised as "Braiins OS" and listed with the other Braiins agents instead of as an unknown device.
-
 Docker
 - The node branch is configurable and defaults to `main` (the former default `photonpool` does not exist in `elektron-net`, so the build failed). `ELEKTRON_REF` and `ELEKTRON_REPO` are read from `stack.conf` (stack installer) or from the environment (`docker-compose.yml`), for example `ELEKTRON_REF=DOAPQ` for the post-quantum node.
 
