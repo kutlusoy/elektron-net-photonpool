@@ -312,7 +312,7 @@ Views.block = (() => {
     el.innerHTML = stripList.map((x) => Ex.tile('conf', x)).join('') + older;
     paint(el);
     const cur = el.querySelector(`a.tile[href="/block/${b.hash}"]`);
-    if (cur) { cur.classList.add('cur'); el.scrollLeft = cur.offsetLeft - (el.clientWidth - cur.offsetWidth) / 2; }
+    if (cur) { el.classList.add('hascur'); cur.classList.add('cur'); el.scrollLeft = cur.offsetLeft - (el.clientWidth - cur.offsetWidth) / 2; }
     const ob = $('#b-older');
     if (ob) ob.addEventListener('click', async () => {
       ob.disabled = true;
