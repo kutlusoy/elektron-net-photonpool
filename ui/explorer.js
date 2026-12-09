@@ -129,7 +129,7 @@ function tile(kind, b, i) {
     <header><b>${esc(head)}</b>${kind === 'conf' && view.forks && view.forks.has(b.height) ? `<i class="forkchip" title="${esc(T('a block at this height was replaced by a reorg'))}">FORK</i>` : ''}${pq ? `<i class="pqchip" title="${esc(T('post-quantum payments in this block'))}">PQ ${num(pq.spends || pq.outputs)}</i>` : ''}<span>${esc(when)}</span></header>
     <div class="tank" aria-hidden="true"><i></i><em>${f.toFixed(f < 10 ? 1 : 0)}%</em></div>
     <div class="med">~${rate(b.medianFee || 0)}<small> l/vB</small></div>
-    <dl><dt>${esc(T('range'))}</dt><dd>${range}</dd><dt>${esc(T('txs'))}</dt><dd>${num(b.nTx)}</dd><dt>${esc(T('fees'))}</dt><dd>${amt(b.totalFees)}</dd>${kind === 'conf' ? `<dt>${esc(T('size'))}</dt><dd>${wbytes(b.size)}</dd>${b.pool ? `<dt>${esc(T('pool'))}</dt><dd class="poolname" title="${esc(b.pool)}">${esc(b.pool)}</dd>` : ''}` : `<dt>${esc(T('weight'))}</dt><dd>${(b.weight / 1000).toFixed(0)}k</dd>`}</dl>
+    <dl><dt>${esc(T('range'))}</dt><dd>${range}</dd><dt>${esc(T('txs'))}</dt><dd>${num(b.nTx)}</dd><dt>${esc(T('fees'))}</dt><dd>${amt(b.totalFees)}</dd>${kind === 'conf' ? `<dt>${esc(T('size'))}</dt><dd>${wbytes(b.size)}</dd><dt>${esc(T('pool'))}</dt><dd class="${b.pool ? 'poolname' : 'dim'}" title="${esc(b.pool || '')}">${esc(b.pool || T('Unknown'))}</dd>` : `<dt>${esc(T('weight'))}</dt><dd>${(b.weight / 1000).toFixed(0)}k</dd>`}</dl>
   </${tag}>`;
 }
 
@@ -141,7 +141,8 @@ function renderStrip() {
   const age = Date.now() / 1000 - i.tip.time;
   const hit = foundDelay();
   const tipcol = `<div class="tipcol${hit ? ' hit' : ''}"${hit ? ` data-d="${hit}"` : ''} aria-label="${esc(T('chain tip'))}"><span class="tl">${esc(T('TIP'))}</span><b>${num(i.tip.height)}</b><div class="ring" data-p="${(Math.min(1, age / 60) * 100).toFixed(1)}%"><i>${hms(age).slice(3)}</i></div><span class="tl">${esc(T('since last block'))}</span><a class="tl" href="/blocks">${esc(T('ALL BLOCKS'))} &gt;</a></div>`;
-  const conf = view.blocks.map((b) => tile('conf', b)).join('');
+  const low = view.blocks.length ? view.blocks[view.blocks.length - 1].height : 0;
+  const conf = view.blocks.concat((view.older || []).filter((b) => b.height < low)).map((b) => tile('conf', b)).join('');
   const el = $('#strip');
   const keep = el.scrollLeft;
   el.innerHTML = rest + proj + tipcol + conf;
@@ -151,6 +152,43 @@ function renderStrip() {
     if (t) el.scrollLeft = Math.max(0, t.offsetLeft - el.clientWidth / 2 + t.offsetWidth / 2);
     view.centered = true;
   } else el.scrollLeft = keep;
+}
+
+function stripDrag(el, more) {
+  let down = null, moved = false;
+  el.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch' || e.button !== 0) return;
+    down = { x: e.clientX, left: el.scrollLeft };
+    moved = false;
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!down) return;
+    const dx = e.clientX - down.x;
+    if (!moved && Math.abs(dx) < 5) return;
+    moved = true;
+    el.classList.add('drag');
+    el.scrollLeft = down.left - dx;
+  });
+  const end = () => { down = null; el.classList.remove('drag'); };
+  window.addEventListener('pointerup', end);
+  window.addEventListener('pointercancel', end);
+  el.addEventListener('click', (e) => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
+  el.addEventListener('dragstart', (e) => e.preventDefault());
+  el.addEventListener('scroll', () => { if (more && el.scrollWidth - el.scrollLeft - el.clientWidth < 400) more(); }, { passive: true });
+}
+
+let olderBusy = false;
+async function loadOlder() {
+  if (olderBusy) return;
+  const all = view.blocks.concat(view.older || []);
+  const last = all.length ? all[all.length - 1].height : 0;
+  if (last <= 0) return;
+  olderBusy = true;
+  try {
+    const more = await get('/blocks/' + (last - 1));
+    if (more.length) { view.older = (view.older || []).concat(more.filter((b) => b.height < last)); renderStrip(); }
+  } catch (_) { /* tried again on the next scroll */ }
+  olderBusy = false;
 }
 
 function renderMempool() {
@@ -313,8 +351,10 @@ async function boot() {
   tag.textContent = 'LIVE';
   tag.className = 'tag live';
   $('#who').textContent = 'photon';
+  stripDrag($('#strip'), loadOlder);
   openFeed();
   timers.push(setInterval(tick, 1000));
+  timers.push(setInterval(() => get('/blocks').then((b) => { view.blocks = b; renderStrip(); }).catch(() => {}), 30000));
 }
 
 function onClick(e) {
@@ -328,10 +368,10 @@ function onClick(e) {
 }
 
 // shared with the block, transaction and list views (blocks.js)
-window.Ex = { get, rate, vbytes, wbytes, dur, stamp, fillPct, hueOf, paint, kv, meter, tile, searchHtml, bindSearch };
+window.Ex = { get, rate, vbytes, wbytes, dur, stamp, fillPct, hueOf, paint, kv, meter, tile, stripDrag, searchHtml, bindSearch };
 
 function mount(root) {
-  view.centered = false; view.cells = null; view.cellsKey = ''; view.cellsAt = 0; view.pick = null;
+  view.older = []; view.centered = false; view.cells = null; view.cellsKey = ''; view.cellsAt = 0; view.pick = null;
   root.innerHTML = TEMPLATE();
   Ex.bindSearch(root);
   on(root, 'click', onClick);

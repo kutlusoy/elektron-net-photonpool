@@ -319,6 +319,7 @@ Views.block = (() => {
     paint(el);
     const cur = el.querySelector(`a.tile[href="/block/${b.hash}"]`);
     if (cur) { el.classList.add('hascur'); cur.classList.add('cur'); el.scrollLeft = cur.offsetLeft - (el.clientWidth - cur.offsetWidth) / 2; }
+    if (!el.dataset.drag) { el.dataset.drag = '1'; Ex.stripDrag(el); }
     const ob = $('#b-older');
     if (ob) ob.addEventListener('click', async () => {
       ob.disabled = true;
