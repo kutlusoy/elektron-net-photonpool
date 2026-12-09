@@ -178,10 +178,22 @@ function tipBtn(el) {
 }
 
 function stripDrag(el, more) {
-  let down = null, moved = false;
+  let down = null, moved = false, vel = 0, last = null, raf = 0;
+  const stop = () => { cancelAnimationFrame(raf); raf = 0; el.classList.remove('glide'); };
+  const glide = () => {
+    vel *= 0.94;
+    if (Math.abs(vel) < 0.05) { stop(); return; }
+    const before = el.scrollLeft;
+    el.scrollLeft += vel;
+    if (el.scrollLeft === before) { stop(); return; }
+    raf = requestAnimationFrame(glide);
+  };
   el.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'touch' || e.button !== 0) return;
+    stop();
     down = { x: e.clientX, left: el.scrollLeft };
+    last = { x: e.clientX, t: performance.now() };
+    vel = 0;
     moved = false;
   });
   window.addEventListener('pointermove', (e) => {
@@ -191,10 +203,22 @@ function stripDrag(el, more) {
     moved = true;
     el.classList.add('drag');
     el.scrollLeft = down.left - dx;
+    const now = performance.now(), dt = Math.max(1, now - last.t);
+    vel = 0.6 * vel + 0.4 * (((last.x - e.clientX) / dt) * 16);
+    last = { x: e.clientX, t: now };
   });
-  const end = () => { down = null; el.classList.remove('drag'); };
+  const end = () => {
+    if (!down) return;
+    down = null;
+    el.classList.remove('drag');
+    if (moved && Math.abs(vel) > 0.5 && performance.now() - last.t < 80) {
+      el.classList.add('glide');
+      raf = requestAnimationFrame(glide);
+    }
+  };
   window.addEventListener('pointerup', end);
   window.addEventListener('pointercancel', end);
+  el.addEventListener('wheel', stop, { passive: true });
   el.addEventListener('click', (e) => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
   el.addEventListener('dragstart', (e) => e.preventDefault());
   el.addEventListener('scroll', () => { if (more && el.scrollWidth - el.scrollLeft - el.clientWidth < 400) more(); }, { passive: true });

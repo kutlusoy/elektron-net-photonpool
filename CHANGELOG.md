@@ -54,6 +54,7 @@ Pool (`photond`)
 - Blocks strip of the explorer: drag with the mouse to scroll (no scrollbar), older blocks load automatically at the end of the strip, and every confirmed block shows its pool line ("Unknown" until the registry names it); the strip refreshes its pool names every 30 s.
 - Offline installs: blocks found by the pool running in the same photond are named from its own ledger (the registry name, else `[public] name`), so the explorer shows "Photon Pool" without any registry access. Other pools still need the registry.
 - The top navigation and status line say "MININGPOOL" instead of "POOL".
+- Explorer blocks strip: drag scrolling keeps gliding after the mouse is released and slows down smoothly.
 - Projected block map in the explorer: the area now stands for the block weight limit, so one small transaction fills only its share instead of the whole map.
 - Explorer blocks strip: a "TIP" button appears after scrolling away from the chain tip and scrolls back to it, and the next projected block is shown even when the mempool is empty (like the original mempool).
 - `test/sim_asic.py`: a simulated miner (standard library only, pure Python SHA-256d) that follows the announced extranonce size, asks for a low difficulty and submits the shares it finds, to try the pool with a given user agent (`python3 sim_asic.py HOST PORT ADDRESS.WORKER --agent bmminer/2.0.0`). A script that does not hash can never deliver a share.
