@@ -3,6 +3,7 @@
 ## Unreleased
 
 Docker
+- `stack/install.sh` hands the data directories to uid 10001 through a throwaway container when it is not run as root (WSL, Git Bash). Before, photond failed with "unable to open database file" on such installs.
 - The node branch is configurable and defaults to `main` (the former default `photonpool` does not exist in `elektron-net`, so the build failed). `ELEKTRON_REF` and `ELEKTRON_REPO` are read from `stack.conf` (stack installer) or from the environment (`docker-compose.yml`), for example `ELEKTRON_REF=DOAPQ` for the post-quantum node.
 
 Mempool explorer (`photond`, phase 1 of `doc-elektron/guideline-mempool-module.md`)

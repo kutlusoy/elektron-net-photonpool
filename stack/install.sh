@@ -86,7 +86,11 @@ fi
 
 # ---- generated files ----
 mkdir -p node data/node data/photon data/backup
-chown -R 10001:10001 data/node data/photon 2>/dev/null || warn "could not chown data/ to uid 10001 (run as root, or fix the ownership by hand)"
+if ! chown -R 10001:10001 data/node data/photon 2>/dev/null; then
+  # not root (WSL, Git Bash, rootless): let a throwaway container do it
+  docker run --rm -v "$PWD/data:/d" --entrypoint chown debian:bookworm-slim -R 10001:10001 /d/node /d/photon >/dev/null 2>&1 \
+    || warn "could not chown data/ to uid 10001: photond cannot open its database. Run: docker compose run --rm --no-deps --user root --entrypoint chown photond -R 10001:10001 /data"
+fi
 
 WALLET_CONF="disablewallet=0
 wallet=${WALLET_NAME}"
