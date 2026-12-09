@@ -311,7 +311,7 @@ a.addr:hover, a.addr:focus-visible { text-decoration: underline dotted; }
 
 .skwrap { position: relative; margin-bottom: 12px; }
 .skwrap .csv { position: absolute; top: 0; right: 0; z-index: 1; cursor: pointer; }
-.sk { display: block; width: 100%; height: auto; max-height: 420px; }
+.sk { display: block; width: 100%; height: auto; }
 .sk path { fill-opacity: .55; stroke: none; transition: fill-opacity .15s; }
 .sk path:hover { fill-opacity: .9; }
 .sk .in { fill: var(--c2); }

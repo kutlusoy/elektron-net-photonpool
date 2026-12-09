@@ -64,7 +64,13 @@ const flow = (t, max) => `<div class="flow"><ul class="ins">${folded(t.inputs.ma
 const SK = { w: 1000, h: 300, bar: 10, gap: 5, min: 4, max: 24 };
 function skBands(list, space) {
   const sum = list.reduce((a, b) => a + b.v, 0) || 1;
-  const k = (space - SK.gap * (list.length - 1)) / sum;
+  const room = space - SK.gap * (list.length - 1);
+  let k = room / sum;
+  for (let i = 0; i < 12; i++) {
+    const used = list.reduce((a, b) => a + Math.max(SK.min, b.v * k), 0);
+    if (used <= room + .5) break;
+    k *= room / used;
+  }
   let y = 0;
   return list.map((b) => { const h = Math.max(SK.min, b.v * k); const r = { ...b, y0: y, y1: y + h }; y += h + SK.gap; return r; });
 }
