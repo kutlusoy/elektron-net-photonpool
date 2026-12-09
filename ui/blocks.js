@@ -93,11 +93,12 @@ function sankey(t) {
   if (!(tin > 0) || !(tout > 0)) return '';
   const rows = Math.max(ins.length, outs.length);
   const H = Math.max(SK.h, Math.min(420, rows * 16));
-  const side = (list) => skBands(list, H - 40);
+  const slim = rows <= 3 ? 0.3 : rows <= 8 ? 0.55 : 1;
+  const side = (list) => skBands(list, (H - 40) * slim);
   const L = side(ins), R = side(outs);
   const lh = L[L.length - 1].y1, rh = R[R.length - 1].y1;
   const off = (h) => (H - h) / 2;
-  const wh = Math.min(lh, rh) * 0.55, wy = (H - wh) / 2;
+  const wh = Math.min(lh, rh) * 0.5, wy = (H - wh) / 2;
   const stack = (list, base, hh) => { const tot = list.reduce((a, b) => a + b.v, 0); let y = base; return list.map((b) => { const h = hh * (b.v / tot); const r = { y0: y, y1: y + h }; y += h; return r; }); };
   const wi = stack(ins, wy, wh), wo = stack(outs, wy, wh);
   const mid = SK.w / 2, xl = SK.bar, xr = SK.w - SK.bar;
@@ -111,7 +112,7 @@ function sankey(t) {
   const right = R.map((b, i) => part(b, skRibbon(xr, or + b.y0, or + b.y1, mid, wo[i].y0, wo[i].y1))).join('');
   const bars = L.map((b) => `<rect class="bar ${b.cls}" x="0" y="${ol + b.y0}" width="${SK.bar}" height="${b.y1 - b.y0}"/>`).join('')
     + R.map((b) => `<rect class="bar ${b.cls}" x="${SK.w - SK.bar}" y="${or + b.y0}" width="${SK.bar}" height="${b.y1 - b.y0}"/>`).join('');
-  return `<svg class="sk" viewBox="0 0 ${SK.w} ${H}" role="img" aria-label="${esc(T('Transaction flow diagram'))}" preserveAspectRatio="xMidYMid meet">${left}${right}${bars}</svg>`;
+  return `<svg class="sk" viewBox="0 0 ${SK.w} ${H}" role="img" aria-label="${esc(T('Transaction flow diagram'))}" preserveAspectRatio="xMidYMid meet"><defs><linearGradient id="skg-in" x1="0" x2="1"><stop offset="0" class="s2"/><stop offset="1" class="s1"/></linearGradient><linearGradient id="skg-out" x1="0" x2="1"><stop offset="0" class="s1"/><stop offset="1" class="s2"/></linearGradient></defs>${left}${right}${bars}</svg>`;
 }
 
 const dkv = (k, v) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v hash">${v}</span></div>`;
@@ -251,7 +252,7 @@ Views.block = (() => {
     const c = $('#b-tm');
     if (!c || !cells) return;
     const key = mode + [...sel].sort().join(',');
-    rects = Treemap.draw(c, cells.cells, { key, dim: (cell) => !matches(cell[3]) });
+    rects = Treemap.draw(c, cells.cells, { key, dim: (cell) => !matches(cell[3]), cap: Ex.mapCap(cells.cells.reduce((s, c) => s + c[1], 0), 3992000) });
     const n = sel.size ? cells.cells.filter((x) => matches(x[3])).length : cells.cells.length;
     $('#b-mapn').textContent = (sel.size ? num(n) + ' ' + T('of') + ' ' : '') + num(cells.cells.length) + (cells.total > cells.cells.length ? ' (' + T('the largest {n} of {m} transactions are drawn', { n: num(cells.cells.length), m: num(cells.total) }) + ')' : '');
   }
@@ -831,7 +832,7 @@ Views.mblock = (() => {
   function draw() {
     const c = $('#m-tm');
     if (!c || !data) return;
-    rects = Treemap.draw(c, data.cells);
+    rects = Treemap.draw(c, data.cells, { cap: Ex.mapCap(data.weight, data.maxWeight) });
   }
 
   function render() {

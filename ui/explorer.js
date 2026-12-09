@@ -282,17 +282,15 @@ async function loadCells(key) {
 }
 
 // the map shows fullness without being 1:1: a nearly empty block still gets a readable area (30% at least), a full one fills it
-function mapCap() {
-  const p = view.proj, b = p && p.blocks[view.sel];
-  if (!b || !b.weight) return 0;
-  const f = 0.3 + 0.7 * Math.sqrt(Math.min(1, b.weight / p.maxWeight));
-  return b.weight / f;
+function mapCap(weight, max) {
+  if (!weight || !max) return 0;
+  return weight / (0.3 + 0.7 * Math.sqrt(Math.min(1, weight / max)));
 }
 
 function drawCells() {
   const c = $('#tm');
   if (!c || !view.cells) return;
-  view.rects = Treemap.draw(c, view.cells.cells, { cap: mapCap() });
+  view.rects = Treemap.draw(c, view.cells.cells, { cap: view.proj && view.proj.blocks[view.sel] ? mapCap(view.proj.blocks[view.sel].weight, view.proj.maxWeight) : 0 });
   $('#p-tip').textContent = view.cells.nTx > view.cells.cells.length ? T('the largest {n} of {m} transactions are drawn', { n: num(view.cells.cells.length), m: num(view.cells.nTx) }) : T('tap a transaction for its details');
 }
 
@@ -423,7 +421,7 @@ function onClick(e) {
 }
 
 // shared with the block, transaction and list views (blocks.js)
-window.Ex = { get, rate, vbytes, wbytes, dur, stamp, fillPct, hueOf, paint, kv, meter, tile, stripDrag, searchHtml, bindSearch };
+window.Ex = { get, rate, vbytes, wbytes, dur, stamp, fillPct, hueOf, paint, kv, meter, tile, mapCap, stripDrag, searchHtml, bindSearch };
 
 function mount(root) {
   view.older = []; view.centered = false; view.cells = null; view.cellsKey = ''; view.cellsAt = 0; view.pick = null;

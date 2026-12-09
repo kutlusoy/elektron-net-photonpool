@@ -371,3 +371,15 @@ button.tile.older { flex: 0 0 110px; justify-content: center; align-items: cente
 .totip[data-side="r"] { right: 8px; }
 .totip[data-side="l"] { left: 8px; }
 .totip[hidden] { display: none; }
+
+/* cyberpunk flow: slim neon ribbons with a gradient and a glowing edge */
+.sk { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--c1) 45%, transparent)); }
+.sk .s1 { stop-color: var(--c1); } .sk .s2 { stop-color: var(--c2); }
+.sk path { fill-opacity: .42; stroke-width: 1; stroke-opacity: .9; transition: fill-opacity .15s, stroke-opacity .15s; }
+.sk path.in { fill: url(#skg-in); stroke: var(--c2); }
+.sk path.out { fill: url(#skg-out); stroke: var(--c1); }
+.sk path.pq { fill: hsl(44 100% 55%); stroke: hsl(44 100% 65%); }
+.sk path.fee { stroke: #ff3d6e; }
+.sk path.oth { stroke: var(--dim, #567); }
+.sk path:hover, .sk path.hv { fill-opacity: .8; stroke-opacity: 1; }
+.sk rect.bar { filter: drop-shadow(0 0 4px currentColor); }
