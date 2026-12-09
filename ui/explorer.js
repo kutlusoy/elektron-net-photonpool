@@ -291,10 +291,10 @@ async function loadCells(key) {
   } catch (_) { view.cells = null; }
 }
 
-// the map shows fullness without being 1:1: a nearly empty block still gets a readable area (30% at least), a full one fills it
+// the map is drawn at 10 times the real scale (at least 0.3% of the area is used), so a small block stays small but is still visible
 function mapCap(weight, max) {
   if (!weight || !max) return 0;
-  return weight / (0.3 + 0.7 * Math.sqrt(Math.min(1, weight / max)));
+  return weight / Math.min(1, Math.max(0.003, (weight * 10) / max));
 }
 
 function drawCells() {

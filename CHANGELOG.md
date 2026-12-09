@@ -54,9 +54,10 @@ Pool (`photond`)
 - Blocks strip of the explorer: drag with the mouse to scroll (no scrollbar), older blocks load automatically at the end of the strip, and every confirmed block shows its pool line ("Unknown" until the registry names it); the strip refreshes its pool names every 30 s.
 - Offline installs: blocks found by the pool running in the same photond are named from its own ledger (the registry name, else `[public] name`), so the explorer shows "Photon Pool" without any registry access. Other pools still need the registry.
 - The top navigation and status line say "MININGPOOL" instead of "POOL".
+- Floor grid under the pages no longer flickers: thicker, softer lines that move in whole steps on their own layer.
 - Explorer blocks strip: when a new block arrives the existing blocks slide slowly and smoothly to the right (2.2 s) instead of jumping.
 - Block and projected block pages: the transaction map uses the same readable scale as the dashboard. The transaction flow diagram is slimmer (few rows) and drawn as neon gradient ribbons with a glowing edge.
-- Projected block map: a small block is drawn with a readable share of the map (at least 30%, growing with the square root of the fill) instead of 1:1 with the weight limit; transactions keep their proportions to each other.
+- Projected block map: a small block is drawn with a readable share of the map (10 times the real scale, at least 0.3% of the map) instead of 1:1 with the weight limit; transactions keep their proportions to each other.
 - Explorer blocks strip: drag scrolling keeps gliding after the mouse is released and slows down smoothly.
 - Projected block map in the explorer: the area now stands for the block weight limit, so one small transaction fills only its share instead of the whole map.
 - Explorer blocks strip: a "TIP" button appears after scrolling away from the chain tip and scrolls back to it, and the next projected block is shown even when the mempool is empty (like the original mempool).
