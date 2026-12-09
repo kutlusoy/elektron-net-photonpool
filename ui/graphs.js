@@ -2,6 +2,7 @@ window.Views = window.Views || {};
 (() => {
 'use strict';
 const { get, kv, meter, paint, stamp, dur } = window.Ex;
+const Ex = window.Ex;
 const RANGES = ['6h', '1d', '7d', '30d', 'all'];
 const BLOCK_CAP = 4_000_000;
 
@@ -95,6 +96,7 @@ const Dual = (() => {
   const PINK = '#ff2d75', RAW = 'rgba(255, 210, 63, .6)', AVG = '#ff8a1f';
   function mount(canvas, tip) {
     let pts = [], hover = -1, geo = null;
+    const ft = Ex.floatTip(canvas.parentElement);
     function draw() {
       const dpr = window.devicePixelRatio || 1, W = canvas.clientWidth, H = canvas.clientHeight;
       canvas.width = Math.max(1, Math.round(W * dpr));
@@ -153,15 +155,17 @@ const Dual = (() => {
       pts.forEach((p, i) => { if (Math.abs(geo.X(p.t) - x) < Math.abs(geo.X(pts[best].t) - x)) best = i; });
       return best;
     }
-    const show = (i) => {
+    const row = (c, k, v) => `<div class="kv"><span class="k"><span style="color:${c}">&#9679;</span> ${esc(k)}</span><span class="v">${esc(v)}</span></div>`;
+    const show = (i, e) => {
       hover = i;
       const p = pts[i];
-      tip.innerHTML = p ? `<b>${esc(fmtStamp(p.t))}</b> <span style="color:${PINK}">&#9679;</span> ${esc(T_('Difficulty'))} ${p.d != null ? FMT.diff(p.d) : '-'} <span style="color:${RAW}">&#9679;</span> ${esc(T_('Hashrate'))} ${p.h != null ? FMT.hash(p.h) : '-'} <span style="color:${AVG}">&#9679;</span> ${esc(T_('Hashrate (MA)'))} ${p.ma != null ? FMT.hash(p.ma) : '-'}` : '';
+      if (p && e) ft.show(`<b>${esc(fmtStamp(p.t))}</b>` + row(PINK, T_('Difficulty'), p.d != null ? FMT.diff(p.d) : '-') + row(RAW, T_('Hashrate'), p.h != null ? FMT.hash(p.h) : '-') + row(AVG, T_('Hashrate (MA)'), p.ma != null ? FMT.hash(p.ma) : '-'), e);
+      else ft.hide();
       draw();
     };
-    canvas.addEventListener('pointermove', (e) => show(at(e)));
+    canvas.addEventListener('pointermove', (e) => show(at(e), e));
     canvas.addEventListener('pointerleave', () => show(-1));
-    canvas.addEventListener('click', (e) => show(at(e)));
+    canvas.addEventListener('click', (e) => show(at(e), e));
     return { set(p) { pts = p; hover = -1; tip.textContent = ''; draw(); }, redraw: draw };
   }
   return { mount };

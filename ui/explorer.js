@@ -304,6 +304,29 @@ function drawCells() {
   $('#p-tip').textContent = view.cells.nTx > view.cells.cells.length ? T('the largest {n} of {m} transactions are drawn', { n: num(view.cells.cells.length), m: num(view.cells.nTx) }) : T('tap a transaction for its details');
 }
 
+function floatTip(wrap) {
+  const t = document.createElement('div');
+  t.className = 'maptip';
+  t.hidden = true;
+  wrap.appendChild(t);
+  return {
+    show(html, e) {
+      t.innerHTML = html;
+      t.hidden = false;
+      const w = wrap.getBoundingClientRect(), x = e.clientX - w.left, y = e.clientY - w.top;
+      const left = x + 16 + t.offsetWidth > w.width ? x - 16 - t.offsetWidth : x + 16;
+      t.style.left = Math.max(4, Math.min(w.width - t.offsetWidth - 4, left)) + 'px';
+      t.style.top = Math.max(4, Math.min(w.height - t.offsetHeight - 4, y + 14)) + 'px';
+    },
+    hide() { t.hidden = true; },
+  };
+}
+
+function cellTip(r) {
+  const it = r.it;
+  return kv(T('Transaction'), esc(short(it.id, 8, 8))) + kv(T('fee rate'), `${rate(it.rate)} l/vB`) + kv(T('size'), `${num(Math.ceil(it.a / 4))} vB`) + kv(T('weight'), `${num(it.a)} WU`) + kv(T('fee'), `${amt(it.fee)} ${unitName()}`);
+}
+
 function tipFor(r) {
   const it = r.it, vsize = Math.ceil(it.a / 4);
   return `<a href="/tx/${esc(it.id)}">${esc(short(it.id, 10, 6))}</a> | ${rate(it.rate)} l/vB | ${num(vsize)} vB | ${amt(it.fee)} ${unitName()}${it.a >= Treemap.HEAVY ? ' | ' + esc(T('large')) : ''}`;
@@ -312,7 +335,9 @@ function tipFor(r) {
 function bindCanvas() {
   const c = $('#tm');
   const at = (e) => { const b = c.getBoundingClientRect(); return Treemap.hit(view.rects, e.clientX - b.left, e.clientY - b.top); };
-  on(c, 'pointermove', (e) => { const r = at(e); if (r && e.pointerType === 'mouse') $('#p-tip').innerHTML = tipFor(r); });
+  const ft = floatTip(c.parentElement);
+  on(c, 'pointermove', (e) => { const r = at(e); if (e.pointerType !== 'mouse') return; if (r) { $('#p-tip').innerHTML = tipFor(r); ft.show(cellTip(r), e); } else ft.hide(); });
+  on(c, 'pointerleave', () => ft.hide());
   on(c, 'click', (e) => {
     const r = at(e);
     if (!r) return;
@@ -431,7 +456,7 @@ function onClick(e) {
 }
 
 // shared with the block, transaction and list views (blocks.js)
-window.Ex = { get, rate, vbytes, wbytes, dur, stamp, fillPct, hueOf, paint, kv, meter, tile, mapCap, stripDrag, searchHtml, bindSearch };
+window.Ex = { get, rate, vbytes, wbytes, dur, stamp, fillPct, hueOf, paint, kv, meter, tile, mapCap, floatTip, cellTip, stripDrag, searchHtml, bindSearch };
 
 function mount(root) {
   view.older = []; view.centered = false; view.cells = null; view.cellsKey = ''; view.cellsAt = 0; view.pick = null;

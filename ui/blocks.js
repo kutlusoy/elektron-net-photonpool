@@ -870,7 +870,9 @@ Views.mblock = (() => {
     const c = $('#m-tm');
     const at = (e) => { const b = c.getBoundingClientRect(); return Treemap.hit(rects, e.clientX - b.left, e.clientY - b.top); };
     const tipFor = (r) => `<a href="/tx/${esc(r.it.id)}">${esc(short(r.it.id, 10, 6))}</a> | ${rate(r.it.rate)} l/vB | ${num(Math.ceil(r.it.a / 4))} vB | ${amt(r.it.fee)} ${unitName()}`;
-    c.addEventListener('pointermove', (e) => { const r = at(e); if (r && e.pointerType === 'mouse') $('#m-tip').innerHTML = tipFor(r); });
+    const ft = Ex.floatTip(c.parentElement);
+    c.addEventListener('pointermove', (e) => { const r = at(e); if (e.pointerType !== 'mouse') return; if (r) { $('#m-tip').innerHTML = tipFor(r); ft.show(Ex.cellTip(r), e); } else ft.hide(); });
+    c.addEventListener('pointerleave', () => ft.hide());
     c.addEventListener('click', (e) => { const r = at(e); if (r) $('#m-tip').innerHTML = tipFor(r); });
     if (window.ResizeObserver) { ro = new ResizeObserver(draw); ro.observe(c.parentElement); }
     Modules.ready.then(load);
