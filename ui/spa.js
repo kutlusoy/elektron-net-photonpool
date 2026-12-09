@@ -13,8 +13,7 @@ window.SPA = (() => {
     show('broadcast', modules.explorer && (modules.info || {}).broadcast !== false);
     ['pool', 'engine', 'miner'].forEach((n) => show(n, modules.pool));
     document.querySelector('[data-grp=mempool]').hidden = !modules.explorer;
-    document.querySelector('[data-grp=pool]').hidden = !modules.pool;
-    document.querySelectorAll('[data-nav=pool], [data-grp=pool]').forEach((a) => { a.setAttribute('href', modules.explorer ? '/pool' : '/'); });
+    document.querySelectorAll('[data-nav=pool]').forEach((a) => { a.setAttribute('href', modules.explorer ? '/pool' : '/'); });
   });
   const homeView = () => (modules.explorer ? 'mempool' : 'pool');
   const routeOf = (path) => (/^\/block\/[^/]+$/.test(path) ? 'block' : path === '/blocks' ? 'blocks' : path === '/mining' ? 'mining' : path === '/graphs' ? 'graphs' : path === '/rbf' ? 'rbf' : path === '/broadcast' ? 'broadcast' : path === '/api-docs' ? 'apidocs' : path === '/alerts' ? 'alerts' : path === '/difficulty' ? 'difficulty' : /^\/mempool-block\/\d+$/.test(path) ? 'mblock' : /^\/tx\/[^/]+$/.test(path) ? 'tx' : /^\/address\/[^/]+$/.test(path) ? 'address' : /^\/miner(\.html|\/|$)/.test(path) ? 'miner' : path === '/engine' ? 'engine' : path === '/ops' ? 'ops' : path === '/pool' ? 'pool' : path === '/' ? homeView() : 'pool');

@@ -32,12 +32,17 @@
   <header class="titlebar">
     <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
     <span class="wtitle"><span id="who">photon</span>@<span id="pool-name">pool</span>:~ <b id="mode-tag" class="tag">...</b></span>
-    <a class="lnk minerlink" data-grp="mempool" data-t href="/" hidden>MEMPOOL</a>
-    <a class="lnk minerlink" data-grp="pool" data-t href="/pool">MINING POOL</a>
     <span class="clock" id="clock">--:--:--</span>
   </header>
+  <div class="navs">
   <nav class="subnav" id="subnav" aria-label="Sections" hidden>
-    <span data-sub="mempool" hidden>
+    <a class="lnk" data-grp="mempool" data-t href="/" hidden>MEMPOOL</a>
+    <a class="lnk" data-nav="pool" data-t href="/pool">POOL</a>
+    <a class="lnk" data-nav="engine" data-t href="/engine">ENGINE</a>
+    <a class="lnk" data-nav="miner" data-t href="/miner">MINER</a>
+    <a class="lnk" data-nav="ops" data-t href="/ops" hidden>OPS</a>
+  </nav>
+  <nav class="subnav sub2" data-sub="mempool" aria-label="Mempool sections" hidden>
       <a class="lnk" data-nav="mempool" data-t href="/">DASHBOARD</a>
       <a class="lnk" data-nav="blocks" data-t href="/blocks">BLOCKS</a>
       <a class="lnk" data-nav="mblock" data-t href="/mempool-block/0">NEXT BLOCK</a>
@@ -48,14 +53,8 @@
       <a class="lnk" data-nav="broadcast" data-t href="/broadcast">BROADCAST</a>
       <a class="lnk" data-nav="alerts" data-t href="/alerts">ALERTS</a>
       <a class="lnk" data-nav="apidocs" data-t href="/api-docs">API</a>
-    </span>
-    <span data-sub="pool" hidden>
-      <a class="lnk" data-nav="pool" data-t href="/pool">POOL</a>
-      <a class="lnk" data-nav="engine" data-t href="/engine">ENGINE</a>
-      <a class="lnk" data-nav="miner" data-t href="/miner">MINER</a>
-      <a class="lnk" data-nav="ops" data-t href="/ops" hidden>OPS</a>
-    </span>
   </nav>
+  </div>
   <div id="view" class="view"></div>
   <footer class="footer">
     <span class="fver" id="release">Photon Pool</span>

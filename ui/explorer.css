@@ -334,3 +334,6 @@ a.addr:hover, a.addr:focus-visible { text-decoration: underline dotted; }
 .dtio .kv .v { text-align: right; word-break: break-all; min-width: 0; }
 .dtio .dth .who { flex: 1 1 0; min-width: 0; word-break: break-all; }
 .dtio .dth .v { flex: none; }
+.subnav.sub2 { background: rgba(0, 0, 0, .3); font-size: 11px; }
+.navs { min-width: 0; }
+.subnav[hidden] { display: none; }
