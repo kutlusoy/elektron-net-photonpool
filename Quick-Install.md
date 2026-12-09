@@ -252,6 +252,8 @@ cp stack.conf.example stack.conf      # set at least DOMAIN, optionally POOL_NAM
 ./install.sh
 ```
 
+**Windows:** a double click on `install.sh` opens it in a text editor, the script needs Bash. Install Docker Desktop (WSL integration on) and run the commands above in a WSL terminal, best in a clone inside the WSL file system (`~/`), not under `/mnt/c`. Alternatively use Git Bash: `bash install.sh`. A checkout with Windows line endings is handled by `.gitattributes` (LF for `*.sh`).
+
 The script generates the node and pool configuration, creates and encrypts the wallet (with a generated passphrase and a private-descriptor backup), starts the stack and writes `stack/CREDENTIALS.txt`. Payouts start in dry-run mode.
 
 By default all three modes are active (`DEFAULT_MODE=solo`, `STRATUM_PORT=3333`, `PORT_PPLNS=3334`, `PORT_PPS=3335`, `PPS_ENABLED=true`): port 3333 pays solo, 3334 PPLNS and 3335 PPS. Without a `stack.conf` the script also uses `DOMAIN=phtn.space`, `CADDY_EMAIL=ali@kutlusoy.com` and `EXPLORER_URL=https://mempool.elektron-net.org`; change them in `stack.conf` for another pool. Only the main port lets a miner choose another mode with `m=solo|pplns|pps` in the password. Re-run `./install.sh` after changing `stack.conf`. Updating: see [10.2](#102-update-the-complete-stack). Make the DNS record of `DOMAIN` point to the server before the first run so HTTPS can be issued. Details: [`doc-elektron/guideline-docker-stack.md`](doc-elektron/guideline-docker-stack.md).
