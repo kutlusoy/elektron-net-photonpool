@@ -365,3 +365,8 @@ a.addr:hover, a.addr:focus-visible { text-decoration: underline dotted; }
 .strip.hascur .tile:not(.cur):hover { opacity: 1; }
 button.tile.older { flex: 0 0 110px; justify-content: center; align-items: center; color: var(--c1); cursor: pointer; font: inherit; }
 @media (max-width: 720px) { #b-map .tmwrap { height: 62vw; min-height: 240px; } .mfilter .fm > span, .mfilter .fg > span { flex-basis: 100%; } }
+
+.totip { position: absolute; top: 50%; z-index: 3; transform: translateY(-50%); padding: 8px 10px; background: rgba(2, 3, 8, .92); color: var(--c1); border: 1px solid var(--c1); box-shadow: 0 0 12px var(--glow); font: inherit; letter-spacing: .1em; cursor: pointer; }
+.totip[data-side="r"] { right: 8px; }
+.totip[data-side="l"] { left: 8px; }
+.totip[hidden] { display: none; }

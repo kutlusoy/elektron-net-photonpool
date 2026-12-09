@@ -136,7 +136,8 @@ function tile(kind, b, i) {
 function renderStrip() {
   const i = view.info, p = view.proj;
   if (!i || !p) return;
-  const proj = p.blocks.map((b, n) => tile('proj', b, n)).reverse().join('');
+  const shown = p.blocks.length ? p.blocks : [{ nTx: 0, weight: 0, fill: 0, medianFee: 0, feeRange: null, totalFees: 0 }];
+  const proj = shown.map((b, n) => tile('proj', b, n)).reverse().join('');
   const rest = p.rest.nTx ? `<article class="tile rest"><header><b>${esc(T('BACKLOG'))}</b></header><div class="med">${num(p.rest.nTx)}<small> tx</small></div><dl><dt>${esc(T('weight'))}</dt><dd>${(p.rest.weight / 1e6).toFixed(2)}M</dd><dt>${esc(T('fees'))}</dt><dd>${amt(p.rest.totalFees)}</dd></dl></article>` : '';
   const age = Date.now() / 1000 - i.tip.time;
   const hit = foundDelay();
@@ -152,6 +153,28 @@ function renderStrip() {
     if (t) el.scrollLeft = Math.max(0, t.offsetLeft - el.clientWidth / 2 + t.offsetWidth / 2);
     view.centered = true;
   } else el.scrollLeft = keep;
+  tipBtn(el);
+}
+
+function tipBtn(el) {
+  let b = el.parentNode.querySelector('.totip');
+  if (!b) {
+    b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'totip';
+    b.title = T('scroll back to the chain tip');
+    b.addEventListener('click', () => { const t = el.querySelector('.tipcol'); if (t) el.scrollTo({ left: Math.max(0, t.offsetLeft - el.clientWidth / 2 + t.offsetWidth / 2), behavior: 'smooth' }); });
+    el.parentNode.appendChild(b);
+    el.addEventListener('scroll', () => tipBtn(el), { passive: true });
+  }
+  const t = el.querySelector('.tipcol');
+  const off = t ? t.offsetLeft + t.offsetWidth < el.scrollLeft || t.offsetLeft > el.scrollLeft + el.clientWidth : false;
+  b.hidden = !off;
+  if (t) {
+    const left = t.offsetLeft < el.scrollLeft;
+    b.dataset.side = left ? 'l' : 'r';
+    b.textContent = left ? '< ' + T('TIP') : T('TIP') + ' >';
+  }
 }
 
 function stripDrag(el, more) {
