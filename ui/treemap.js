@@ -3,10 +3,10 @@
 window.Treemap = (() => {
   const HEAVY = 8000;
 
-  function layout(items, W, H) {
-    const total = items.reduce((s, i) => s + i.a, 0);
-    if (!total || W <= 0 || H <= 0) return [];
-    const k = (W * H) / total, rects = [];
+  function layout(items, W, H, cap) {
+    const sum = items.reduce((s, i) => s + i.a, 0);
+    if (!sum || W <= 0 || H <= 0) return [];
+    const k = (W * H) / Math.max(sum, cap || 0), rects = [];
     const nodes = items.map((it) => ({ it, A: it.a * k }));
     let x = 0, y = 0, w = W, h = H, row = [], i = 0;
     const worst = (r, side) => {
@@ -100,7 +100,7 @@ window.Treemap = (() => {
   function draw(canvas, cells, opts = {}) {
     const dpr = window.devicePixelRatio || 1, W = canvas.clientWidth, H = canvas.clientHeight;
     const items = cells.map((c) => ({ id: c[0], a: c[1], fee: c[2], f: c[3], out: c[4], dim: opts.dim ? opts.dim(c) : false, rate: (c[2] * 4) / Math.max(1, c[1]) })).sort((a, b) => b.a - a.a);
-    const rects = layout(items, W, H);
+    const rects = layout(items, W, H, opts.cap);
     const old = canvas._tm;
     const same = old && old.W === W && old.H === H && old.dpr === dpr;
     const prev = same ? old.final : null;

@@ -260,7 +260,7 @@ async function loadCells(key) {
 function drawCells() {
   const c = $('#tm');
   if (!c || !view.cells) return;
-  view.rects = Treemap.draw(c, view.cells.cells);
+  view.rects = Treemap.draw(c, view.cells.cells, { cap: view.proj ? view.proj.maxWeight : 0 });
   $('#p-tip').textContent = view.cells.nTx > view.cells.cells.length ? T('the largest {n} of {m} transactions are drawn', { n: num(view.cells.cells.length), m: num(view.cells.nTx) }) : T('tap a transaction for its details');
 }
 
