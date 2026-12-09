@@ -13,6 +13,7 @@ const Plot = (() => {
 
   function mount(canvas, tip, opt) {
     let pts = [], hover = -1, geo = null;
+    const ft = window.Ex.floatTip(canvas.parentElement);
     function draw() {
       const dpr = window.devicePixelRatio || 1, W = canvas.clientWidth, H = canvas.clientHeight;
       canvas.width = Math.max(1, Math.round(W * dpr));
@@ -68,10 +69,16 @@ const Plot = (() => {
       pts.forEach((p, i) => { if (Math.abs(geo.X(p.t) - x) < Math.abs(geo.X(pts[best].t) - x)) best = i; });
       return best;
     }
-    const show = (i) => { hover = i; tip.textContent = i >= 0 ? `${opt.fmt(pts[i].v)} | ${fmtStamp(pts[i].t)}` : ''; draw(); };
-    canvas.addEventListener('pointermove', (e) => show(at(e)));
+    const show = (i, e) => {
+      hover = i;
+      tip.textContent = i >= 0 ? `${opt.fmt(pts[i].v)} | ${fmtStamp(pts[i].t)}` : '';
+      if (i >= 0 && e) ft.show(`<b>${esc(fmtStamp(pts[i].t))}</b><div class="kv"><span class="k">${esc(opt.label || T_('value'))}</span><span class="v">${esc(opt.fmt(pts[i].v))}</span></div>`, e);
+      else ft.hide();
+      draw();
+    };
+    canvas.addEventListener('pointermove', (e) => show(at(e), e));
     canvas.addEventListener('pointerleave', () => show(-1));
-    canvas.addEventListener('click', (e) => show(at(e)));
+    canvas.addEventListener('click', (e) => show(at(e), e));
     return { set(p) { pts = p; hover = -1; tip.textContent = ''; draw(); }, redraw: draw };
   }
   return { mount };
@@ -168,8 +175,18 @@ const Dual = (() => {
     canvas.addEventListener('click', (e) => show(at(e), e));
     return { set(p) { pts = p; hover = -1; tip.textContent = ''; draw(); }, redraw: draw };
   }
-  return { mount };
+  const points = (list) => {
+    const n = list.length, win = Math.max(3, Math.min(24, Math.round(n / 10)));
+    const base = list.map((p) => { const i = interval(p); return { t: p.t, h: i ? (p.difficulty * 4294967296) / i : null, d: p.difficulty }; });
+    base.forEach((p, i) => {
+      const w = base.slice(Math.max(0, i - win + 1), i + 1).map((x) => x.h).filter((v) => v != null);
+      p.ma = w.length ? w.reduce((a, b) => a + b, 0) / w.length : null;
+    });
+    return base;
+  };
+  return { mount, points };
 })();
+window.DualChart = Dual;
 
 // bucket of the blocks endpoint to a point of each series
 const interval = (p) => (p.n > 1 && p.last > p.first ? (p.last - p.first) / (p.n - 1) : null);
@@ -226,12 +243,7 @@ Views.graphs = (() => {
   }
 
   function dualFill(points) {
-    const hs = SERIES[0], n = points.length, win = Math.max(3, Math.min(24, Math.round(n / 10)));
-    const base = points.map((p) => ({ t: p.t, h: hs.of(p), d: p.difficulty }));
-    base.forEach((p, i) => {
-      const w = base.slice(Math.max(0, i - win + 1), i + 1).map((x) => x.h).filter((v) => v != null);
-      p.ma = w.length ? w.reduce((a, b) => a + b, 0) / w.length : null;
-    });
+    const base = Dual.points(points);
     dual.set(base);
     const last = base[base.length - 1];
     $('#gv-dual').textContent = last ? `${last.h != null ? FMT.hash(last.h) : '-'} | ${last.d != null ? FMT.diff(last.d) : ''}` : '';
@@ -260,7 +272,7 @@ Views.graphs = (() => {
     root.innerHTML = TEMPLATE();
     Ex.bindSearch(root);
     dual = Dual.mount($('#gc-dual'), $('#gt-dual'));
-    for (const s of [...SERIES.filter((x) => !DUAL.includes(x.id)), ...MEMPOOL]) plots[s.id] = Plot.mount($('#gc-' + s.id), $('#gt-' + s.id), { fmt: s.fmt, zero: s.zero, ref: s.ref });
+    for (const s of [...SERIES.filter((x) => !DUAL.includes(x.id)), ...MEMPOOL]) plots[s.id] = Plot.mount($('#gc-' + s.id), $('#gt-' + s.id), { fmt: s.fmt, zero: s.zero, ref: s.ref, label: T(s.title) });
     root.addEventListener('click', (e) => {
       const b = e.target.closest && e.target.closest('[data-range]');
       if (!b) return;
@@ -337,7 +349,7 @@ Views.mining = (() => {
     document.title = pageTitle(T('Mining'));
     root.innerHTML = TEMPLATE();
     Ex.bindSearch(root);
-    plot = Plot.mount($('#m-gc'), $('#m-gt'), { fmt: FMT.hash, zero: true });
+    plot = Plot.mount($('#m-gc'), $('#m-gt'), { fmt: FMT.hash, zero: true, label: T('HASH RATE') });
     root.addEventListener('click', (e) => {
       const b = e.target.closest && e.target.closest('[data-range]');
       if (!b) return;
@@ -356,13 +368,14 @@ Views.mining = (() => {
 /* ---------- difficulty and halving ---------- */
 Views.difficulty = (() => {
   const timers = [];
-  let plot = null, ro = null;
+  let plot = null, ro = null, dchart = null;
 
   const TEMPLATE = () => `<div class="statusline" id="statusline" role="status" aria-live="off"></div>
     <main class="ex">
       ${Ex.searchHtml()}
       <div class="xhead"><h1 class="xh"><span>${esc(T('DIFFICULTY AND HALVING'))}</span></h1></div>
       <div class="xg" id="d-boxes"></div>
+      <section class="xb xw gcard" aria-label="${esc(T('HASH RATE AND DIFFICULTY'))}"><h2><span>${esc(T('HASH RATE AND DIFFICULTY'))}</span><em>30d</em></h2><div><div class="gwrap gtall"><canvas id="d-dc" aria-label="${esc(T('HASH RATE AND DIFFICULTY'))}"></canvas></div><div class="tip" id="d-dt"></div></div></section>
       <section class="xb xw gcard" aria-label="${esc(T('DIFFICULTY'))}"><h2><span>${esc(T('DIFFICULTY'))}</span><em id="d-gv">${esc(T('at each adjustment'))}</em></h2><div><div class="gwrap"><canvas id="d-gc" aria-label="${esc(T('DIFFICULTY'))}"></canvas></div><div class="tip" id="d-gt" role="status"></div></div></section>
       <section class="xb xw" aria-label="${esc(T('Adjustments'))}"><h2><span>${esc(T('ADJUSTMENTS'))}</span><em>${esc(T('first block of each epoch, newest first'))}</em></h2><div id="d-hist"></div></section>
       <section class="xb xw" aria-label="${esc(T('Halving schedule'))}"><h2><span>${esc(T('HALVING SCHEDULE'))}</span><em>${esc(T('estimated at the target block time'))}</em></h2><div id="d-sched"></div></section>
@@ -401,7 +414,8 @@ Views.difficulty = (() => {
 
   async function load() {
     try {
-      const [d, h] = await Promise.all([get('/difficulty'), get('/difficulty/history')]);
+      const [d, h, gr] = await Promise.all([get('/difficulty'), get('/difficulty/history'), get('/graphs?range=30d').catch(() => null)]);
+      if (gr && dchart) dchart.set(Dual.points(gr.points));
       boxes(d);
       paint($('#d-boxes'));
       history(h);
@@ -413,8 +427,9 @@ Views.difficulty = (() => {
     document.title = pageTitle(T('Difficulty and halving'));
     root.innerHTML = TEMPLATE();
     Ex.bindSearch(root);
-    plot = Plot.mount($('#d-gc'), $('#d-gt'), { fmt: FMT.diff });
-    if (window.ResizeObserver) { ro = new ResizeObserver(() => plot.redraw()); ro.observe(root); }
+    dchart = Dual.mount($('#d-dc'), $('#d-dt'));
+    plot = Plot.mount($('#d-gc'), $('#d-gt'), { fmt: FMT.diff, label: T('DIFFICULTY') });
+    if (window.ResizeObserver) { ro = new ResizeObserver(() => { plot.redraw(); dchart.redraw(); }); ro.observe(root); }
     Modules.ready.then(load);
     timers.push(setInterval(load, 30000));
   }

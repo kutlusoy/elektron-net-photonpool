@@ -19,7 +19,7 @@ const TEMPLATE = () => `<div class="statusline" id="statusline" role="status" ar
         <div class="tip" id="p-tip" role="status"></div>
         <div class="legend" aria-hidden="true"><span>${esc(T('cheap'))}</span><i></i><span>${esc(T('expensive'))}</span><b>${esc(T('gold: 8k WU or more, the size of a PQ payment'))}</b></div>
       </div></section>
-      <section class="xb xp" data-pane="info" aria-label="${esc(T('Network'))}"><h2><span>${esc(T('NETWORK'))}</span></h2><div class="pb"><nav class="subtabs" id="subtabs">${[['fees', 'FEES'], ['epoch', 'DIFFICULTY'], ['halving', 'HALVING'], ['chain', 'CHAIN']].map(([k, n]) => `<button type="button" data-itab="${k}">${esc(T(n))}</button>`).join('')}</nav><div id="p-info"></div></div></section>
+      <section class="xb xp" data-pane="info" aria-label="${esc(T('Network'))}"><h2><span>${esc(T('NETWORK'))}</span></h2><div class="pb"><nav class="subtabs" id="subtabs">${[['fees', 'FEES'], ['epoch', 'DIFFICULTY'], ['halving', 'HALVING'], ['hash', 'HASH RATE'], ['chain', 'CHAIN']].map(([k, n]) => `<button type="button" data-itab="${k}">${esc(T(n))}</button>`).join('')}</nav><div id="p-info"></div></div></section>
     </div>
   </main>`;
 
@@ -348,9 +348,17 @@ function bindCanvas() {
   if (window.ResizeObserver) { ro = new ResizeObserver(() => drawCells()); ro.observe(c.parentElement); }
 }
 
+async function loadDual() {
+  try {
+    const g = await get('/graphs?range=7d');
+    if (view.dual) view.dual.set(window.DualChart.points(g.points));
+  } catch (_) { /* the history store may be off */ }
+}
+
 function renderInfo() {
   const i = view.info, f = view.fees, d = view.diff;
   const el = $('#p-info');
+  if (view.itab !== 'hash') view.dual = null;
   if (view.itab === 'fees' && f) {
     const rows = [[T('next block'), f.fastestFee], [T('30 minutes'), f.halfHourFee], [T('1 hour'), f.hourFee], [T('economy'), f.economyFee], [T('minimum'), f.minimumFee]];
     const top = Math.max(...rows.map((r) => r[1]), 1);
@@ -367,6 +375,13 @@ function renderInfo() {
       kv(T('subsidy now'), amt(h.subsidy) + ' ' + unitName(), 'hl'), kv(T('after halving'), amt(h.nextSubsidy) + ' ' + unitName()), kv(T('at block'), num(h.nextHeight)),
       kv(T('remaining'), `${num(h.remainingBlocks)} ${T('blocks')}, ${dur(h.estTime - Date.now() / 1000)}`), kv(T('date'), stamp(h.estTime)),
     ].join('');
+  } else if (view.itab === 'hash') {
+    if (!el.querySelector('#hd-gc') && window.DualChart) {
+      el.innerHTML = '<div class="gwrap"><canvas id="hd-gc" aria-label="hash rate and difficulty"></canvas></div><div class="tip" id="hd-gt"></div>';
+      view.dual = window.DualChart.mount($('#hd-gc'), $('#hd-gt'));
+      loadDual();
+    }
+    return;
   } else if (view.itab === 'chain' && i) {
     const days = (i.tip.height - i.retentionFromHeight) / 1440;
     const state = !i.connected ? ['err', T('node unreachable')] : i.syncing ? ['warn', T('node is syncing')] : ['ok', T('connected')];
@@ -442,6 +457,7 @@ async function boot() {
   stripDrag($('#strip'), loadOlder);
   openFeed();
   timers.push(setInterval(tick, 1000));
+  timers.push(setInterval(() => { if (view.itab === 'hash' && view.dual) loadDual(); }, 60000));
   timers.push(setInterval(() => get('/blocks').then((b) => { view.blocks = b; renderStrip(); }).catch(() => {}), 30000));
 }
 
