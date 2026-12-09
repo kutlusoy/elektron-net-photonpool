@@ -111,7 +111,7 @@ function render() {
   $('#statusline').innerHTML = [
     `<span>net <b>${esc(p.network)}</b></span>`,
     `<span>height <b>${num(p.node.height)}</b></span>`,
-    `<span>pool <b>${fmtHash(p.hashrate.now)}</b></span>`,
+    `<span>miningpool <b>${fmtHash(p.hashrate.now)}</b></span>`,
     `<span>miners <b>${num(p.miners.online)}</b></span>`,
     `<span>blocks 24h <b>${num(p.found24h)}</b></span>`,
     `<span>tip age <b>${hms(age)}</b></span>`,

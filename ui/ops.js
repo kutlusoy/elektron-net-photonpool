@@ -69,7 +69,7 @@ function render() {
   const efficiency = s.shares.total ? s.shares.ok : null;
   $('#statusline').innerHTML = [
     `<span>height <b>${num(s.node.height)}</b></span>`,
-    `<span>pool <b>${fmtHash(s.hashrate.now)}</b></span>`,
+    `<span>miningpool <b>${fmtHash(s.hashrate.now)}</b></span>`,
     `<span>miners <b>${num(s.miners.online)}</b>/${num(s.miners.total)}</span>`,
     `<span class="${efficiency === null || efficiency > 0.985 ? 'ok' : 'warn'}">valid <b>${efficiency === null ? 'n/a' : pct(efficiency)}</b> of ${num(s.shares.total)}</span>`,
     `<span class="${s.node.connected ? 'ok' : 'warn'}">node <b>${s.node.connected ? 'UP' : 'DOWN'}</b> ${esc(s.node.transport)}</span>`,

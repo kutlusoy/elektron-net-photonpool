@@ -111,7 +111,7 @@ function render() {
     `<span>tip age <b>${hms(age)}</b></span>`,
     `<span>job latency <b>${n.p50.toFixed(0)}</b> ms p50 / <b>${n.p95.toFixed(0)}</b> ms p95</span>`,
     `<span>candidates <b>${num(s.alloc.candidates)}</b></span>`,
-    `<span>pool <b>${fmtHash(s.hashrate.now)}</b></span>`,
+    `<span>miningpool <b>${fmtHash(s.hashrate.now)}</b></span>`,
   ].join('');
   $('#pane-tip').innerHTML = [
     `${span('dim', 'height    ')}${span('hl', num(n.height))}`,
