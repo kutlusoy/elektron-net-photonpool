@@ -429,5 +429,7 @@ I18n.add('de', 'Deutsch', {
  "Consolidation": "Konsolidierung",
  "Batch payment": "Sammelzahlung",
  "WATCH": "BEOBACHTEN",
- "WATCHING": "BEOBACHTET"
+ "WATCHING": "BEOBACHTET",
+ "balance (node)": "Guthaben (Node)",
+ "indexed balance": "Guthaben laut Index"
 });

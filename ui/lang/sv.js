@@ -429,5 +429,7 @@ I18n.add('sv', 'Svenska', {
  "Consolidation": "Konsolidering",
  "Batch payment": "Samlingsbetalning",
  "WATCH": "BEVAKA",
- "WATCHING": "BEVAKAR"
+ "WATCHING": "BEVAKAR",
+ "balance (node)": "saldo (nod)",
+ "indexed balance": "saldo enligt index"
 });

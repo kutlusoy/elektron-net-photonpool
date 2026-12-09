@@ -429,5 +429,7 @@ I18n.add('tr', 'Türkçe', {
  "Consolidation": "Birleştirme",
  "Batch payment": "Toplu ödeme",
  "WATCH": "İZLE",
- "WATCHING": "İZLENİYOR"
+ "WATCHING": "İZLENİYOR",
+ "balance (node)": "bakiye (düğüm)",
+ "indexed balance": "dizin bakiyesi"
 });

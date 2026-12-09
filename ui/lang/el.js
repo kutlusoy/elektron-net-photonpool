@@ -429,5 +429,7 @@ I18n.add('el', 'Ελληνικά', {
  "Consolidation": "Ενοποίηση",
  "Batch payment": "Ομαδική πληρωμή",
  "WATCH": "ΠΑΡΑΚΟΛΟΥΘΗΣΗ",
- "WATCHING": "ΠΑΡΑΚΟΛΟΥΘΕΙ"
+ "WATCHING": "ΠΑΡΑΚΟΛΟΥΘΕΙ",
+ "balance (node)": "υπόλοιπο (κόμβος)",
+ "indexed balance": "υπόλοιπο ευρετηρίου"
 });

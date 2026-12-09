@@ -429,5 +429,7 @@ I18n.add('it', 'Italiano', {
  "Consolidation": "Consolidamento",
  "Batch payment": "Pagamento multiplo",
  "WATCH": "OSSERVA",
- "WATCHING": "OSSERVANDO"
+ "WATCHING": "OSSERVANDO",
+ "balance (node)": "saldo (nodo)",
+ "indexed balance": "saldo dell'indice"
 });

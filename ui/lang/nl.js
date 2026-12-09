@@ -429,5 +429,7 @@ I18n.add('nl', 'Nederlands', {
  "Consolidation": "Consolidatie",
  "Batch payment": "Bulkbetaling",
  "WATCH": "VOLGEN",
- "WATCHING": "VOLGT"
+ "WATCHING": "VOLGT",
+ "balance (node)": "saldo (node)",
+ "indexed balance": "saldo volgens index"
 });

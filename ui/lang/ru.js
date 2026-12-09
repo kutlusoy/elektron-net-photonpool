@@ -429,5 +429,7 @@ I18n.add('ru', 'Русский', {
  "Consolidation": "Консолидация",
  "Batch payment": "Пакетный платёж",
  "WATCH": "СЛЕДИТЬ",
- "WATCHING": "СЛЕЖУ"
+ "WATCHING": "СЛЕЖУ",
+ "balance (node)": "баланс (узел)",
+ "indexed balance": "баланс по индексу"
 });

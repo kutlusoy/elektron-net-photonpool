@@ -429,5 +429,7 @@ I18n.add('fr', 'Français', {
  "Consolidation": "Consolidation",
  "Batch payment": "Paiement groupé",
  "WATCH": "SURVEILLER",
- "WATCHING": "SURVEILLANCE"
+ "WATCHING": "SURVEILLANCE",
+ "balance (node)": "solde (nœud)",
+ "indexed balance": "solde de l'index"
 });

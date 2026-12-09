@@ -536,7 +536,7 @@ Views.tx = (() => {
 /* ---------- address ---------- */
 Views.address = (() => {
   const offs = [], timers = [];
-  let addr = '', shown = 0, last = null, loading = false, incomplete = false, lastN = null;
+  let addr = '', shown = 0, last = null, loading = false, incomplete = false, lastN = null, nodeBal = null, lastA = null;
   const isPq = (a) => /^[a-z]+1z/.test(a);
 
   const TEMPLATE = () => `<div class="statusline" id="statusline" role="status" aria-live="off"></div>
@@ -560,7 +560,7 @@ Views.address = (() => {
       ? T('The index covers the blocks the node still has (from block {a} to {b}). Older history does not exist on the node.', { a: num(ix.from), b: num(ix.to) })
       : T('Indexing: {p} percent of the retained blocks read, history from block {a}. The figures can be incomplete until it is done.', { p: Math.round(ix.percent || 0), a: ix.from == null ? '-' : num(ix.from) });
     $('#a-boxes').innerHTML = `<section class="xb" aria-label="${esc(T('Balance'))}">${h2('BALANCE')}<div>${[
-      kv(T('balance'), elek(a.balance), 'hl'), a.pending && a.pending.count ? kv(T('pending change'), (a.pending.delta > 0 ? '+' : a.pending.delta < 0 ? '-' : '') + elek(Math.abs(a.pending.delta)), a.pending.delta < 0 ? 'warn' : 'ok') : '', kv(T('received'), elek(a.received)), kv(T('spent'), elek(a.spent)), kv(T('transactions'), num(a.nTx)), kv(T('unspent outputs'), num(a.nUtxo)),
+      kv(nodeBal ? T('balance (node)') : T('balance'), elek(nodeBal ? nodeBal.node.balance : a.balance), 'hl'), nodeBal && nodeBal.node.balance !== a.balance ? kv(T('indexed balance'), elek(a.balance), 'dim') : '', a.pending && a.pending.count ? kv(T('pending change'), (a.pending.delta > 0 ? '+' : a.pending.delta < 0 ? '-' : '') + elek(Math.abs(a.pending.delta)), a.pending.delta < 0 ? 'warn' : 'ok') : '', kv(T('received'), elek(a.received)), kv(T('spent'), elek(a.spent)), kv(T('transactions'), num(a.nTx)), kv(T('unspent outputs'), num(a.nUtxo)),
     ].join('')}</div></section>${isPq(a.address) ? `<section class="xb" aria-label="${esc(T('Post-quantum'))}">${h2('POST-QUANTUM', 'EIP-2')}<div><p>${esc(T('This is a post-quantum address (witness version 2). Spending from it needs an SLH-DSA signature of about 7.9 kB.'))}</p></div></section>` : ''}`;
   }
 
@@ -628,16 +628,27 @@ Views.address = (() => {
     } catch (_) { /* the list is optional */ }
   }
 
+  const status = (a) => { $('#statusline').innerHTML = `<span>${esc(T('net'))} <b>${esc((Modules.info || {}).network || '')}</b></span><span>${esc(T('balance'))} <b>${amt(nodeBal ? nodeBal.node.balance : a.balance)}</b></span><span>${esc(T('transactions'))} <b>${num(a.nTx)}</b></span>`; };
+
+  // the node's set of unspent outputs is always complete, so its balance is shown while the index is still being built
+  async function nodeBalance() {
+    try {
+      nodeBal = await get(`/address/${encodeURIComponent(addr)}/check`);
+      if (lastA) { summary(lastA); status(lastA); }
+    } catch (_) { /* the index figure stays */ }
+  }
+
   async function load(first) {
     try {
       const a = await get('/address/' + encodeURIComponent(addr));
+      lastA = a;
       summary(a);
       pendingBox(a.pending);
       const changed = !first && lastN != null && a.nTx !== lastN;
       lastN = a.nTx;
       $('#a-chk').hidden = false;
-      $('#statusline').innerHTML = `<span>${esc(T('net'))} <b>${esc((Modules.info || {}).network || '')}</b></span><span>${esc(T('balance'))} <b>${amt(a.balance)}</b></span><span>${esc(T('transactions'))} <b>${num(a.nTx)}</b></span>`;
-      if (first) { more(); utxos(); }
+      status(a);
+      if (first) { more(); utxos(); nodeBalance(); }
       else if (changed || (a.index && !a.index.complete)) { shown = 0; last = null; more(); utxos(); }
     } catch (e) {
       if (first) $('#a-head').insertAdjacentHTML('beforeend', `<p class="${e.status === 400 ? 'warn' : 'err'}">${esc(e.status === 400 ? T(e.message) : T('the explorer does not answer') + ' (' + e.message + ')')}</p>`);
@@ -647,7 +658,7 @@ Views.address = (() => {
   function mount(root) {
     chrome();
     addr = decodeURIComponent(location.pathname.split('/')[2] || '').toLowerCase();
-    shown = 0; last = null; loading = false; incomplete = false; lastN = null;
+    shown = 0; last = null; loading = false; incomplete = false; lastN = null; nodeBal = null; lastA = null;
     document.title = pageTitle(T('Address') + ' ' + short(addr, 8, 4));
     root.innerHTML = TEMPLATE();
     { const c = root.querySelector('#a-csv'); if (c) c.href = '/explorer/v1/export/address/' + encodeURIComponent(addr) + '/txs.csv'; }
@@ -658,6 +669,7 @@ Views.address = (() => {
     $('#a-head').innerHTML = `<h1 class="xh"><span>${esc(T('ADDRESS'))}</span>${isPq(addr) ? pqTag() : ''}</h1>${hashRow(T('address'), addr)}<p class="watch">${Alerts.button('address', addr)}</p>`;
     Modules.ready.then(() => load(true));
     timers.push(setInterval(() => load(false), 10000));
+    timers.push(setInterval(nodeBalance, 60000));
   }
   function unmount() { timers.splice(0).forEach(clearInterval); offs.splice(0).forEach((f) => f()); }
   return { mount, unmount };
