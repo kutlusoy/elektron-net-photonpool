@@ -164,9 +164,9 @@ button.tile { font: inherit; color: inherit; text-align: left; cursor: pointer; 
 .big { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
 .big span { display: block; color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
 .big b { font-size: 16px; color: var(--c1); text-shadow: 0 0 8px var(--glow); }
-.depth { display: flex; gap: 2px; height: 18px; margin: 8px 0 2px; }
-.depth i { flex: var(--g, 1) 1 0; min-width: 4px; background: hsl(var(--h) 100% 50% / .8); transform: skewX(-20deg); box-shadow: 0 0 6px hsl(var(--h) 100% 50% / .5); }
-.depth i.rest { background: repeating-linear-gradient(135deg, var(--dim) 0 4px, transparent 4px 8px); box-shadow: none; }
+.mdepth { display: flex; gap: 2px; height: 18px; margin: 8px 0 2px; }
+.mdepth i { flex: var(--g, 1) 1 0; min-width: 4px; background: hsl(var(--h) 100% 50% / .8); transform: skewX(-20deg); box-shadow: 0 0 6px hsl(var(--h) 100% 50% / .5); }
+.mdepth i.rest { background: repeating-linear-gradient(135deg, var(--dim) 0 4px, transparent 4px 8px); box-shadow: none; }
 .ladder .hr { grid-template-columns: 12ch minmax(0, 1fr) 11ch; }
 .pbk { display: flex; flex-direction: column; gap: 6px; }
 .bctl { display: flex; gap: 8px; align-items: center; }

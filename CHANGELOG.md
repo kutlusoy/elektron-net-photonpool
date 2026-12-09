@@ -54,6 +54,7 @@ Pool (`photond`)
 - Blocks strip of the explorer: drag with the mouse to scroll (no scrollbar), older blocks load automatically at the end of the strip, and every confirmed block shows its pool line ("Unknown" until the registry names it); the strip refreshes its pool names every 30 s.
 - Offline installs: blocks found by the pool running in the same photond are named from its own ledger (the registry name, else `[public] name`), so the explorer shows "Photon Pool" without any registry access. Other pools still need the registry.
 - The top navigation and status line say "MININGPOOL" instead of "POOL".
+- Fixed the maximize view of the pool, engine and miner pages (blank screen): the mempool depth bar of the explorer used the CSS class `depth`, which also marks the maximized grid, so the grid collapsed to 18 px.
 - Hash rate and difficulty chart also on the difficulty page and as a HASH RATE tab of the dashboard network pane; every line chart (graphs, mining, difficulty) shows a mouse-over box with time and value.
 - Mouse-over boxes next to the pointer on the hash rate and difficulty chart and on the transaction maps of the dashboard and the projected block (transaction, fee rate, size, weight, fee).
 - Graphs page: hash rate, its moving average and the difficulty share one chart (hash rate left axis, difficulty right axis, hover shows all three), like the original mempool.

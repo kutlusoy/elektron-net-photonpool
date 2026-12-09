@@ -259,7 +259,7 @@ function renderMempool() {
   const hist = rows.length ? `<div class="hist">${rows.map((b) => `<div class="hr" data-h="${hueOf(b.fee)}" data-w="${fillPct(b.vsize / top).toFixed(1)}%"><span class="fr">&ge; ${rate(b.fee)}</span><span class="bar"><i></i></span><span class="sz">${vbytes(b.vsize)}</span><span class="tx">${num(b.count)} tx</span></div>`).join('')}</div>` : `<p class="dim">${esc(T('the mempool is empty'))}</p>`;
   const el = $('#p-mempool');
   el.innerHTML = `<div class="big">${[[T('pending'), num(m.count) + ' tx'], [T('size'), vbytes(m.vsize)], [T('depth'), deep.toFixed(1) + ' ' + T('blocks')], [T('total fees'), amt(m.totalFees)]].map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>
-    <div class="depth" role="img" aria-label="${esc(T('mempool depth in blocks'))}">${segs}</div>
+    <div class="mdepth" role="img" aria-label="${esc(T('mempool depth in blocks'))}">${segs}</div>
     <h3>${esc(T('Fee histogram'))}<em>${esc(T('pending transactions by fee rate'))}</em></h3>${hist}`;
   paint(el);
 }
