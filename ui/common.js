@@ -11,7 +11,7 @@ const tr = (s) => (window.T ? T(s) : s);
 const trl = (s) => {
   if (typeof s !== 'string' || !window.I18n || I18n.lang === 'en') return s;
   const m = /^([\s\S]*?)(\s*)$/.exec(s), t = T(m[1]);
-  return t === m[1] ? s : m[2].length ? t + ' '.repeat(Math.max(1, Math.max(s.length, 16) - t.length)) : t;
+  return m[2].length ? t + ' '.repeat(Math.max(1, Math.max(s.length, 16) - t.length)) : t;
 };
 const span = (cls, s) => `<span class="${cls}">${esc(trl(s))}</span>`;
 const num = (n) => Math.round(n).toLocaleString('en-US');
