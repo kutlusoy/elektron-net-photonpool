@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+Pool
+- Braiins OS+ (user agent `bosminer-plus-tuner/...`) is recognised as "Braiins OS" and listed with the other Braiins agents instead of as an unknown device.
+
 Docker
 - The node branch is configurable and defaults to `main` (the former default `photonpool` does not exist in `elektron-net`, so the build failed). `ELEKTRON_REF` and `ELEKTRON_REPO` are read from `stack.conf` (stack installer) or from the environment (`docker-compose.yml`), for example `ELEKTRON_REF=DOAPQ` for the post-quantum node.
 
