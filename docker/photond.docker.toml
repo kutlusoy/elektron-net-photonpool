@@ -33,7 +33,7 @@ spot_check = 4
 [payout]
 # Mode of the default Stratum port.
 # Options: "solo" (direct coinbase payout, no fee, no custody) | "pplns" (default) | "pps" (needs a funded wallet reserve).
-default_mode = "pplns"
+default_mode = "solo"
 # Payouts stay in dry-run mode until you set this to false. Options: true (default) | false.
 dry_run = true
 

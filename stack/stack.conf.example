@@ -22,8 +22,8 @@ CADDY_EMAIL=ali@kutlusoy.com
 # Options: any text. Default "Photon Pool".
 POOL_NAME=Photon Pool
 # Optional block explorer, used for links to blocks and transactions (<url>/block/<hash>, <url>/tx/<txid>).
-# Options: a URL starting with http:// or https://, or empty (no links).
-EXPLORER_URL=https://mempool.elektron-net.org
+# Options: a URL starting with http:// or https://, empty (no links), or auto (default): with SERVICE=both the pool links to its own explorer (https://<DOMAIN>), otherwise to https://mempool.elektron-net.org.
+EXPLORER_URL=auto
 
 # --- Node ---
 # Options: an https git URL. Default https://github.com/kutlusoy/elektron-net.git

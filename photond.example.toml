@@ -122,8 +122,8 @@ require_address = true
 # Options: "solo"  (reward goes directly to the miner's address in the coinbase, no fee, no custody)
 #          "pplns" (shared reward by last N shares, paid from the pool wallet after maturity; fee_pct.pplns)
 #          "pps"   (fixed pay per share from the pool wallet; fee_pct.pps; paused until the wallet reserve is funded, see [payout.pps])
-# The mode must be listed in `modes` (and "pps" needs [payout.pps] enabled = true). Default "pplns".
-default_mode = "pplns"
+# The mode must be listed in `modes` (and "pps" needs [payout.pps] enabled = true). Default "solo".
+default_mode = "solo"
 # Modes this pool offers at all. Options: any non-empty subset of ["solo", "pplns", "pps"]. Default all three.
 modes = ["solo", "pplns", "pps"]
 # Minimum balance before a payout is made, in leptons (1 coin = 100,000,000 leptons; 100000 = 0.001 coin).

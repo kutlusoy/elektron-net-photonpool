@@ -22,7 +22,7 @@ done
 
 # ---- defaults (same names as stack.conf.example) ----
 SERVICE="both"
-DOMAIN="phtn.space"; CADDY_EMAIL="ali@kutlusoy.com"; POOL_NAME="Photon Pool"; EXPLORER_URL="https://mempool.elektron-net.org"
+DOMAIN="phtn.space"; CADDY_EMAIL="ali@kutlusoy.com"; POOL_NAME="Photon Pool"; EXPLORER_URL="auto"
 ELEKTRON_REPO="https://github.com/kutlusoy/elektron-net.git"; ELEKTRON_REF="main"
 WALLET_NAME="pool"; WALLET_ADDRESSES="512"; WALLET_PASSPHRASE=""
 STRATUM_PORT="3333"; REGISTRY_REPORTING="true"; DEFAULT_MODE="solo"; PORT_PPLNS="3334"; PORT_PPS="3335"; PORT_SOLO=""
@@ -64,6 +64,9 @@ bool REGISTRY_REPORTING "$REGISTRY_REPORTING"; bool DRY_RUN "$DRY_RUN"; bool PPS
 [ "$PPS_ENABLED" = "true" ] || { [ "$DEFAULT_MODE" != "pps" ] && [ -z "$PORT_PPS" ]; } || die "PPS_ENABLED is false, so DEFAULT_MODE and PORT_PPS cannot use pps"
 [ -z "$DOMAIN" ] || [[ "$DOMAIN" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]] || die "DOMAIN is not a valid host name"
 [ -z "$CADDY_EMAIL" ] || [[ "$CADDY_EMAIL" =~ ^[^[:space:]@\"\']+@[^[:space:]@\"\']+$ ]] || die "CADDY_EMAIL is not a valid address"
+if [ "$EXPLORER_URL" = "auto" ]; then
+  if [ "$SERVICE" = "both" ] && [ -n "$DOMAIN" ]; then EXPLORER_URL="https://${DOMAIN}"; else EXPLORER_URL="https://mempool.elektron-net.org"; fi
+fi
 [ -z "$EXPLORER_URL" ] || [[ "$EXPLORER_URL" =~ ^https?://[^[:space:]\"\'\<\>]+$ ]] || die "EXPLORER_URL must start with http:// or https://"
 [[ "$WALLET_NAME" =~ ^[A-Za-z0-9_-]+$ ]] || die "WALLET_NAME may only contain letters, digits, - and _"
 [[ "$ELEKTRON_REF" =~ ^[A-Za-z0-9._/-]+$ ]] || die "ELEKTRON_REF contains invalid characters"

@@ -27,7 +27,7 @@ Disabled modes are refused with a clear error (Stratum code 20, "mode not offere
 
 ```toml
 [payout]
-default_mode = "pplns"
+default_mode = "solo"
 modes = ["solo", "pplns", "pps"]
 min_payout_leptons = 100000    # per account (default, 0.001 coins)
 max_solo_accounts = 1000

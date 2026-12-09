@@ -328,7 +328,7 @@ impl PayoutCfg {
     }
 }
 
-fn d_default_mode() -> Mode { Mode::Pplns }
+fn d_default_mode() -> Mode { Mode::Solo }
 fn d_modes() -> Vec<Mode> { vec![Mode::Solo, Mode::Pplns, Mode::Pps] }
 fn d_min_payout() -> i64 { 100_000 }
 fn d_fee_pplns() -> f64 { 1.0 }
