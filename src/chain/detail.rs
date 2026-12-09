@@ -150,6 +150,15 @@ pub(super) fn pq_counts(t: &Value) -> (u64, u64, u64) {
     (outs, spends, bytes)
 }
 
+const PREVIEW_ITEMS: usize = 8;
+const PREVIEW_HEX: usize = 192;
+
+/// The witness stack as hex, each item cut to a preview so a PQ signature does not bloat the page.
+fn witness_preview(input: &Value) -> Vec<String> {
+    input["txinwitness"].as_array().into_iter().flatten().take(PREVIEW_ITEMS)
+        .map(|w| w.as_str().unwrap_or("").chars().take(PREVIEW_HEX).collect()).collect()
+}
+
 /// A transaction as the node reports it (verbosity 2 or 3), with amounts in leptons.
 fn tx_json(t: &Value) -> Value {
     let vsize = t["vsize"].as_u64().unwrap_or(0);
@@ -167,12 +176,13 @@ fn tx_json(t: &Value) -> Value {
         }
         let sizes = witness_sizes(i);
         json!({"txid": i["txid"], "vout": i["vout"], "value": value, "address": sp["address"], "type": sp["type"], "sequence": i["sequence"], "pq": pq_input(i).is_some(), "pqBy": pq_input(i),
-               "witness": sizes.len(), "witnessSizes": sizes, "witnessBytes": sizes.iter().sum::<usize>(), "script": i["scriptSig"]["hex"]})
+               "witness": sizes.len(), "witnessSizes": sizes, "witnessBytes": sizes.iter().sum::<usize>(), "script": i["scriptSig"]["hex"],
+               "witnessHex": witness_preview(i), "prevScript": sp["hex"], "prevAsm": sp["asm"]})
     }).collect()).unwrap_or_default();
     let is_coinbase = t["vin"].get(0).is_some_and(|i| i.get("coinbase").is_some());
     let outputs: Vec<Value> = t["vout"].as_array().map(|a| a.iter().map(|o| {
         let sp = &o["scriptPubKey"];
-        json!({"n": o["n"], "value": lep(&o["value"]), "address": sp["address"], "type": sp["type"], "script": sp["hex"], "pq": is_pq(sp)})
+        json!({"n": o["n"], "value": lep(&o["value"]), "address": sp["address"], "type": sp["type"], "script": sp["hex"], "asm": sp["asm"], "pq": is_pq(sp)})
     }).collect()).unwrap_or_default();
     let total_out: i64 = outputs.iter().filter_map(|o| o["value"].as_i64()).sum();
     let fee = if is_coinbase { None } else { lep(&t["fee"]).or(if all_known { Some(total_in - total_out) } else { None }) };

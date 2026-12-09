@@ -61,6 +61,62 @@ function outputLi(o) {
 }
 const flow = (t, max) => `<div class="flow"><ul class="ins">${folded(t.inputs.map(inputLi), max, T('inputs'))}</ul><div class="arrow" aria-hidden="true">&rarr;</div><ul class="outs">${folded(t.outputs.map(outputLi), max, T('outputs'))}</ul></div>`;
 
+const SK = { w: 1000, h: 300, bar: 10, gap: 5, min: 4, max: 24 };
+function skBands(list, space) {
+  const sum = list.reduce((a, b) => a + b.v, 0) || 1;
+  const k = (space - SK.gap * (list.length - 1)) / sum;
+  let y = 0;
+  return list.map((b) => { const h = Math.max(SK.min, b.v * k); const r = { ...b, y0: y, y1: y + h }; y += h + SK.gap; return r; });
+}
+function skRibbon(xa, a0, a1, xb, b0, b1) {
+  const m = (xa + xb) / 2;
+  return `M${xa} ${a0}C${m} ${a0} ${m} ${b0} ${xb} ${b0}L${xb} ${b1}C${m} ${b1} ${m} ${a1} ${xa} ${a1}Z`;
+}
+function sankey(t) {
+  const cap = (items, mk) => {
+    const sorted = items.map(mk);
+    if (sorted.length <= SK.max) return sorted;
+    const head = sorted.slice().sort((a, b) => b.v - a.v).slice(0, SK.max - 1);
+    const rest = sorted.filter((x) => !head.includes(x));
+    return head.concat([{ v: rest.reduce((a, b) => a + b.v, 0), label: T('{n} more {what}', { n: rest.length, what: '' }).trim(), cls: 'oth' }]);
+  };
+  const ins = cap(t.inputs, (i) => ({ v: i.coinbase ? t.totalOut : (i.value || 0), label: i.coinbase ? 'COINBASE' : (i.address || ''), href: i.address ? '/address/' + i.address : i.txid ? '/tx/' + i.txid : '', cls: 'in' }));
+  const outs = cap(t.outputs, (o) => ({ v: o.value || 0, label: o.address || o.type || '', href: o.address ? '/address/' + o.address : '', cls: o.pq ? 'out pq' : 'out' }));
+  if (t.fee > 0) outs.push({ v: t.fee, label: T('fee'), cls: 'fee' });
+  const tin = ins.reduce((a, b) => a + b.v, 0), tout = outs.reduce((a, b) => a + b.v, 0);
+  if (!(tin > 0) || !(tout > 0)) return '';
+  const rows = Math.max(ins.length, outs.length);
+  const H = Math.max(SK.h, Math.min(420, rows * 16));
+  const side = (list) => skBands(list, H - 40);
+  const L = side(ins), R = side(outs);
+  const lh = L[L.length - 1].y1, rh = R[R.length - 1].y1;
+  const off = (h) => (H - h) / 2;
+  const wh = Math.min(lh, rh) * 0.55, wy = (H - wh) / 2;
+  const stack = (list, base, hh) => { const tot = list.reduce((a, b) => a + b.v, 0); let y = base; return list.map((b) => { const h = hh * (b.v / tot); const r = { y0: y, y1: y + h }; y += h; return r; }); };
+  const wi = stack(ins, wy, wh), wo = stack(outs, wy, wh);
+  const mid = SK.w / 2, xl = SK.bar, xr = SK.w - SK.bar;
+  const part = (b, ribbon) => {
+    const tip = `${b.label ? b.label + ': ' : ''}${amt(b.v)} ${unitName()}`;
+    const inner = `<path class="${b.cls}" d="${ribbon}"><title>${esc(tip)}</title></path>`;
+    return b.href ? `<a href="${esc(b.href)}">${inner}</a>` : inner;
+  };
+  const ol = off(lh), or = off(rh);
+  const left = L.map((b, i) => part(b, skRibbon(xl, ol + b.y0, ol + b.y1, mid, wi[i].y0, wi[i].y1))).join('');
+  const right = R.map((b, i) => part(b, skRibbon(xr, or + b.y0, or + b.y1, mid, wo[i].y0, wo[i].y1))).join('');
+  const bars = L.map((b) => `<rect class="bar ${b.cls}" x="0" y="${ol + b.y0}" width="${SK.bar}" height="${b.y1 - b.y0}"/>`).join('')
+    + R.map((b) => `<rect class="bar ${b.cls}" x="${SK.w - SK.bar}" y="${or + b.y0}" width="${SK.bar}" height="${b.y1 - b.y0}"/>`).join('');
+  return `<svg class="sk" viewBox="0 0 ${SK.w} ${H}" role="img" aria-label="${esc(T('Transaction flow diagram'))}" preserveAspectRatio="xMidYMid meet">${left}${right}${bars}</svg>`;
+}
+
+const dkv = (k, v) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v hash">${v}</span></div>`;
+function ioDetails(t) {
+  const ins = t.inputs.map((i) => i.coinbase
+    ? `<li class="dtio">${dkv('COINBASE', esc(i.script || ''))}${dkv('nSequence', '0x' + Number(i.sequence >>> 0).toString(16))}</li>`
+    : `<li class="dtio"><div class="dth">${who(i)}<span class="v">${amt(i.value)} ${unitName()}</span></div>${i.witnessHex && i.witnessHex.length ? dkv(T('witness'), i.witnessHex.map((w, n) => esc(w) + (w.length >= 192 && i.witnessSizes && i.witnessSizes[n] * 2 > w.length ? '...' : '')).join('<br>')) : ''}${i.script ? dkv('scriptSig', esc(i.script)) : ''}${dkv('nSequence', '0x' + Number(i.sequence >>> 0).toString(16))}${dkv(T('previous output script'), esc(i.prevAsm || i.prevScript || ''))}${dkv(T('previous output type'), esc(i.type || ''))}</li>`).join('');
+  const outs = t.outputs.map((o) => `<li class="dtio"><div class="dth">${who(o)}<span class="v">${o.value == null ? '-' : amt(o.value)} ${unitName()}</span></div>${dkv('ScriptPubKey (ASM)', esc(o.asm || ''))}${dkv('ScriptPubKey (HEX)', esc(o.script || ''))}${dkv(T('type'), esc(o.type || ''))}</li>`).join('');
+  return `<div class="flow"><ul class="ins">${ins}</ul><div class="arrow" aria-hidden="true">&rarr;</div><ul class="outs">${outs}</ul></div>`;
+}
+
 function txCard(t, hint) {
   const href = `/tx/${t.txid}` + (hint ? `?block=${hint}` : '');
   const chip = t.feeRate == null ? '' : `<span class="chip" data-h="${hueOf(t.feeRate)}">${rate(t.feeRate)} l/vB</span>`;
@@ -221,7 +277,13 @@ Views.tx = (() => {
     $('#t-flow').hidden = false;
     $('#t-io').textContent = `${t.inputs.length} ${T('in')}, ${t.outputs.length} ${T('out')}`;
     const sumIn = t.coinbase ? null : t.inputs.reduce((a, i) => (a == null || i.value == null ? null : a + i.value), 0);
-    $('#t-flowbody').innerHTML = flow(t, 50) + `<div class="totals">${[sumIn == null ? '' : kv(T('total in'), elek(sumIn)), kv(T('total out'), elek(t.totalOut)), t.fee == null ? '' : kv(T('fee'), elek(t.fee), 'hl')].join('')}</div>`;
+    const dia = sankey(t);
+    const hid = localStorage.getItem('photon-flow') === '0';
+    $('#t-flowbody').innerHTML = (dia ? `<div class="skwrap"><button type="button" class="csv" id="t-skbtn">${esc(hid ? T('Show diagram') : T('Hide diagram'))}</button><div id="t-sk"${hid ? ' hidden' : ''}>${dia}</div></div>` : '') + `<div id="t-fl">${flow(t, 50)}</div>` + `<div class="totals">${[sumIn == null ? '' : kv(T('total in'), elek(sumIn)), kv(T('total out'), elek(t.totalOut)), t.fee == null ? '' : kv(T('fee'), elek(t.fee), 'hl')].join('')}</div>`;
+    $('#t-flowbody').insertAdjacentHTML('beforeend', `<p class="dtl"><button type="button" class="csv" id="t-dtbtn">${esc(T('Details'))}</button></p><div id="t-dt" hidden>${ioDetails(t)}</div>`);
+    $('#t-dtbtn').addEventListener('click', () => { const d = $('#t-dt'); d.hidden = !d.hidden; $('#t-fl').hidden = !d.hidden; });
+    const sb = $('#t-skbtn');
+    if (sb) sb.addEventListener('click', () => { const d = $('#t-sk'); d.hidden = !d.hidden; localStorage.setItem('photon-flow', d.hidden ? '0' : '1'); sb.textContent = d.hidden ? T('Show diagram') : T('Hide diagram'); });
   }
 
   function boxes() {

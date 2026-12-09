@@ -308,3 +308,29 @@ a.addr:hover, a.addr:focus-visible { text-decoration: underline dotted; }
 .apim.m-ws { color: var(--ok, #0f8); }
 .apit { color: var(--dim); }
 @media (max-width: 899px) { .apirow { grid-template-columns: 52px minmax(0, 1fr); } .apit { grid-column: 1 / -1; } }
+
+.skwrap { position: relative; margin-bottom: 12px; }
+.skwrap .csv { position: absolute; top: 0; right: 0; z-index: 1; cursor: pointer; }
+.sk { display: block; width: 100%; height: auto; max-height: 420px; }
+.sk path { fill-opacity: .55; stroke: none; transition: fill-opacity .15s; }
+.sk path:hover { fill-opacity: .9; }
+.sk .in { fill: var(--c2); }
+.sk .out { fill: var(--c1); }
+.sk .oth { fill: var(--dim, #567); }
+.sk .fee { fill: #ff3d6e; }
+.sk .pq { fill: hsl(44 100% 55%); }
+.sk rect.bar { stroke: none; }
+.sk rect.bar.in { fill: var(--c2); }
+.sk rect.bar.out { fill: var(--c1); }
+.sk rect.bar.fee { fill: #ff3d6e; }
+.sk rect.bar.pq { fill: hsl(44 100% 55%); }
+.dtl { margin: 10px 0 0; text-align: right; }
+#t-dt { margin-top: 10px; }
+#t-dt .kv { margin: 2px 0; }
+.dtio { list-style: none; padding: 8px 0; border-top: 1px solid var(--line, #1b3a44); }
+.dtio .dth { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.dtio .kv { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; }
+.dtio .kv .k { color: var(--dim, #7aa); flex: none; }
+.dtio .kv .v { text-align: right; word-break: break-all; min-width: 0; }
+.dtio .dth .who { flex: 1 1 0; min-width: 0; word-break: break-all; }
+.dtio .dth .v { flex: none; }
