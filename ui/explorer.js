@@ -159,7 +159,7 @@ function renderStrip() {
       el.querySelectorAll('.tile[href], .tile[data-sel], .tipcol').forEach((n) => {
         const was = before.get(n.getAttribute('href') || n.dataset.sel || 'tip');
         const dx = was === undefined ? 0 : was - n.offsetLeft;
-        if (Math.abs(dx) > 2 && n.animate) n.animate([{ transform: `translateX(${dx}px)` }, { transform: 'translateX(0)' }], { duration: 700, easing: 'cubic-bezier(.2,.8,.2,1)' });
+        if (Math.abs(dx) > 2 && n.animate) n.animate([{ transform: `translateX(${dx}px)` }, { transform: 'translateX(0)' }], { duration: 2200, easing: 'cubic-bezier(.45,0,.25,1)' });
       });
     }
   }
