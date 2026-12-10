@@ -219,14 +219,12 @@ a.addr:hover, a.addr:focus-visible { text-decoration: underline dotted; }
 :is(.v-mempool, .v-block, .v-tx, .v-blocks, .v-mblock, .v-address)::before {
   content: ""; position: absolute; left: -20%; right: -20%; bottom: 0; height: 46%; z-index: -1; pointer-events: none;
   background:
-    repeating-linear-gradient(90deg, color-mix(in srgb, var(--c1) 38%, transparent) 0 2px, transparent 2px 64px),
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--c1) 34%, transparent) 0 2px, transparent 2px 64px),
     repeating-linear-gradient(0deg, color-mix(in srgb, var(--c1) 38%, transparent) 0 2px, transparent 2px 48px);
   background-position: 0 0;
   transform: perspective(420px) rotateX(62deg); transform-origin: 50% 100%;
   mask-image: linear-gradient(0deg, #000 0%, transparent 85%); -webkit-mask-image: linear-gradient(0deg, #000 0%, transparent 85%);
-  animation: floor 9.6s steps(48) infinite; will-change: background-position; backface-visibility: hidden;
 }
-@keyframes floor { to { background-position: 0 48px, 0 48px; } }
 
 .xb::after { content: ""; position: absolute; inset: -1px; pointer-events: none; filter: drop-shadow(0 0 3px var(--c1));
   background:

@@ -60,6 +60,7 @@ Pool (`photond`)
 - `EXPLORER_URL` defaults to `auto`: with `SERVICE=both` the pool links to its own explorer (`https://<DOMAIN>`), otherwise to the external one. An explicit value in `stack.conf` still wins.
 - Transaction and block views label the two coinbase data outputs: `Witness Commitment` and `UTXO Attestation` appear as tags next to OP_RETURN (`tag` field of the outputs in `/explorer/v1/tx`).
 - Search and address pages accept legacy Base58 addresses (P2PKH and P2SH, checksum verified, case kept); the index and the mempool keep the case the node reports. The search box says so.
+- The floor grid under the explorer pages no longer moves, so it cannot shimmer.
 - The default payout mode of the default Stratum port is now `solo` everywhere (built-in default, `photond.example.toml`, Docker config), matching `DEFAULT_MODE=solo` of the stack.
 - Address page: the balance is read from the node's set of unspent outputs (`scantxoutset`), so it is complete while the index is still being built; the indexed balance is shown beside it when the two differ.
 - Fixed the maximize view of the pool, engine and miner pages (blank screen): the mempool depth bar of the explorer used the CSS class `depth`, which also marks the maximized grid, so the grid collapsed to 18 px.
