@@ -395,7 +395,7 @@ Views.block = (() => {
 /* ---------- transaction ---------- */
 Views.tx = (() => {
   const offs = [], timers = [];
-  let t = null, proj = null, id = '', hint = '';
+  let t = null, proj = null, id = '', hint = '', dtOpen = false;
 
   const TEMPLATE = () => `<div class="statusline" id="statusline" role="status" aria-live="off"></div>
     <main class="ex">
@@ -428,8 +428,9 @@ Views.tx = (() => {
     const dia = sankey(t);
     const hid = localStorage.getItem('photon-flow') === '0';
     $('#t-flowbody').innerHTML = (dia ? `<div class="skwrap"><button type="button" class="csv" id="t-skbtn">${esc(hid ? T('Show diagram') : T('Hide diagram'))}</button><div id="t-sk"${hid ? ' hidden' : ''}>${dia}</div></div>` : '') + `<div id="t-fl">${flow(t, 50)}</div>` + `<div class="totals">${[sumIn == null ? '' : kv(T('total in'), elek(sumIn)), kv(T('total out'), elek(t.totalOut)), t.fee == null ? '' : kv(T('fee'), elek(t.fee), 'hl')].join('')}</div>`;
-    $('#t-flowbody').insertAdjacentHTML('beforeend', `<p class="dtl"><button type="button" class="csv" id="t-dtbtn">${esc(T('Details'))}</button></p><div id="t-dt" hidden>${ioDetails(t)}</div>`);
-    $('#t-dtbtn').addEventListener('click', () => { const d = $('#t-dt'); d.hidden = !d.hidden; $('#t-fl').hidden = !d.hidden; });
+    $('#t-flowbody').insertAdjacentHTML('beforeend', `<p class="dtl"><button type="button" class="csv" id="t-dtbtn">${esc(T('Details'))}</button></p><div id="t-dt"${dtOpen ? '' : ' hidden'}>${ioDetails(t)}</div>`);
+    $('#t-fl').hidden = dtOpen;
+    $('#t-dtbtn').addEventListener('click', () => { const d = $('#t-dt'); d.hidden = !d.hidden; dtOpen = !d.hidden; $('#t-fl').hidden = dtOpen; });
     const sk = $('#t-sk');
     if (sk) {
       const tip = document.createElement('div');
@@ -541,7 +542,7 @@ Views.tx = (() => {
     chrome();
     id = decodeURIComponent(location.pathname.split('/')[2] || '');
     hint = new URLSearchParams(location.search).get('block') || '';
-    t = null; proj = null;
+    t = null; proj = null; dtOpen = false;
     root.innerHTML = TEMPLATE();
     Ex.bindSearch(root);
     copyHandler(root, offs);
