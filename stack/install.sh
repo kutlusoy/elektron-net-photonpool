@@ -202,6 +202,7 @@ ${EXPLORER_LINE}
 
 [explorer]
 db_path = "/data/explorer.db"
+node_datadir = "/node"
 TOML_EOF
 else
 cat > photond.toml <<TOML_EOF
@@ -227,6 +228,7 @@ ${EXPLORER_LINE}
 
 [explorer]
 db_path = "/data/explorer.db"
+node_datadir = "/node"
 TOML_EOF
 fi
 chmod 644 photond.toml

@@ -117,6 +117,7 @@ async fn run(pool: std::sync::Arc<Pool>) -> Result<()> {
         tokio::spawn(c.clone().pools_run());
         tokio::spawn(c.clone().fiat_run());
         tokio::spawn(c.clone().pending_run());
+        tokio::spawn(c.clone().storage_run());
         pool.event("info", "explorer module running".into());
         let (p, c2) = (pool.clone(), c.clone());
         tokio::spawn(async move {

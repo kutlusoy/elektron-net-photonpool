@@ -91,6 +91,9 @@ pub struct ExplorerCfg {
     pub fiat_path: String,
     #[serde(default = "d_ex_fiat")]
     pub fiat_refresh_secs: u64,
+    /// Data directory of the node, if this process can read it (a shared volume): the storage page then lists blocks, chainstate, snapshots and indexes by size. Empty: only what the node reports.
+    #[serde(default)]
+    pub node_datadir: String,
 }
 
 impl Default for ExplorerCfg {
@@ -767,7 +770,7 @@ mod tests {
         macro_rules! same {
             ($($($a:ident).+),+ $(,)?) => { $( assert_eq!(format!("{:?}", example.$($a).+), format!("{:?}", d.$($a).+), stringify!($($a).+)); )+ };
         }
-        same!(service.mode, explorer.enabled, explorer.poll_ms, explorer.histogram_secs, explorer.rpc_max_concurrent, explorer.projected_blocks, explorer.pq_activation_height, explorer.db_path, explorer.index_addresses, explorer.backfill_blocks_per_min, explorer.pool_names, explorer.broadcast, explorer.fiat_currency, explorer.fiat_rate, explorer.fiat_url, explorer.fiat_path, explorer.fiat_refresh_secs);
+        same!(service.mode, explorer.enabled, explorer.poll_ms, explorer.histogram_secs, explorer.rpc_max_concurrent, explorer.projected_blocks, explorer.pq_activation_height, explorer.db_path, explorer.index_addresses, explorer.backfill_blocks_per_min, explorer.pool_names, explorer.broadcast, explorer.fiat_currency, explorer.fiat_rate, explorer.fiat_url, explorer.fiat_path, explorer.fiat_refresh_secs, explorer.node_datadir);
         same!(node.poll_ms, pool.refresh_secs, pool.spot_check, pool.backend, pool.autoscale_candidates, pool.min_candidates);
         same!(stratum.enabled, stratum.listen, stratum.initial_difficulty, stratum.min_difficulty, stratum.max_difficulty, stratum.share_secs, stratum.max_connections, stratum.idle_secs, stratum.min_job_interval_ms, stratum.max_jobs_per_sec, stratum.max_job_interval_ms, stratum.version_space_bits, stratum.clean_work_agents, stratum.label_extranonce_agents, stratum.extranonce_agents, stratum.adaptive_jobs, stratum.adaptive_min_interval_ms, stratum.require_address);
         same!(payout.default_mode, payout.modes, payout.min_payout_leptons, payout.max_solo_accounts, payout.dry_run, payout.interval_secs, payout.wallet, payout.wallet_addresses, payout.wallet_passphrase_env, payout.maturity_poll_secs, payout.max_outputs_per_tx, payout.fee_rate, payout.fee_from_explorer, payout.fee_rate_fallback, payout.consolidate_above_coins, payout.consolidate_batch, payout.consolidate_max_txs);

@@ -237,6 +237,9 @@ pq_activation_height = -1
 # SQLite file with the block history (kept for good) and the transaction and address index (kept for the retained blocks only). Empty: no store,
 # no address pages and no history. Options: a file path or "". Default "explorer.db".
 db_path = "explorer.db"
+# Node data directory, read for the disk usage breakdown on the difficulty page (blocks, undo, block index, UTXO set, snapshots). Empty: only the
+# sizes the node reports are shown. Options: a directory path or "". Default "".
+node_datadir = ""
 # Index every output and input of the retained blocks by address. Options: true or false. Default true.
 index_addresses = true
 # Blocks read per minute while the retained window is read back after the first start (newest first). Options: whole number >= 1. Default 600.

@@ -27,6 +27,8 @@ trust_proxy = true
 [explorer]
 # SQLite file with the block history and the address index, kept on the volume.
 db_path = "/data/explorer.db"
+# The node data directory (shared volume): the difficulty page lists blocks, chainstate, snapshots and indexes by size.
+node_datadir = "/node"
 # Options: true | false. Switches the broadcast page and POST /api/tx off when false.
 broadcast = true
 # Options: "" (no fiat display) or a currency code such as "USD" with fiat_rate (fixed price of one ELEK) or fiat_url and fiat_path.

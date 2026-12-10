@@ -33,6 +33,7 @@ pub fn routes(chain: Arc<Chain>) -> Router {
         .route("/explorer/v1/mempool/blocks/:n", get(|State(c): State<Arc<Chain>>, Path(n): Path<usize>| async move { cells_view(&c.snapshot().c, n) }))
         .route("/explorer/v1/blocks/:height", get(|State(c): State<Arc<Chain>>, Path(h): Path<u32>| async move { Json(Value::Array(c.blocks_from(h).await.iter().map(|b| block_json(&c, b)).collect())) }))
         .route("/explorer/v1/blocks", get(|State(c): State<Arc<Chain>>| async move { Json(recent_view(&c, &c.snapshot().c)) }))
+        .route("/explorer/v1/storage", get(|State(c): State<Arc<Chain>>| async move { Json(c.storage_view()) }))
         .route("/explorer/v1/difficulty", get(|State(c): State<Arc<Chain>>| async move { Json(difficulty_view(&c.snapshot().c)) }))
         .route("/explorer/v1/fees", get(|State(c): State<Arc<Chain>>| async move { Json(fees_view(&c.snapshot().c)) }))
         .route("/explorer/v1/block/:id", get(|State(c): State<Arc<Chain>>, Path(id): Path<String>| async move { reply(c.block(&id).await) }))
@@ -530,6 +531,7 @@ pub async fn serve_standalone(cfg: Config, chain: Arc<Chain>) -> Result<()> {
     tokio::spawn(chain.clone().pools_run());
     tokio::spawn(chain.clone().fiat_run());
     tokio::spawn(chain.clone().pending_run());
+    tokio::spawn(chain.clone().storage_run());
     let music = crate::music::dir(&cfg.api.music_dir, &cfg.api.ui_dir);
     let playlist = music.clone();
     let gate = Gate { limiter: Arc::new(Limiter::new(cfg.public.rate_per_min)), trust_proxy: cfg.public.trust_proxy };

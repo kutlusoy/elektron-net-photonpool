@@ -383,8 +383,36 @@ Views.difficulty = (() => {
 
   const sign = (v) => (v > 0 ? '+' : '') + v.toFixed(2) + '%';
   const eta = (t) => `${dur(t - Date.now() / 1000)} | ${stamp(t)}`;
+  const sz = (v) => { if (v == null) return '-'; const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; v = Math.max(0, v); while (v >= 1000 && i < u.length - 1) { v /= 1000; i++; } return (i ? v.toFixed(v < 10 ? 2 : 1) : Math.round(v)) + ' ' + u[i]; };
 
-  function boxes(d) {
+  function storageBoxes(s) {
+    const lim = (s && s.limits) || {};
+    if (!s) return '';
+    const sn = s.snapshot, st = s.storage;
+    const snap = `<section class="xb" aria-label="${esc(T('Snapshot'))}"><h2><span>${esc(T('SNAPSHOT'))}</span><em>${esc(T('every {n} blocks', { n: num(sn.interval) }))}</em></h2><div>${meter((sn.interval - sn.remainingBlocks) / sn.interval, 24)}${[
+      kv(T('block height'), num(sn.height), 'hl'), kv(T('last snapshot'), sn.lastCheckpoint > 0 ? `${esc(T('block'))} ${num(sn.lastCheckpoint)}` : '-'), kv(T('next snapshot'), `${esc(T('block'))} ${num(sn.nextCheckpoint)}`),
+      kv(T('remaining'), `${num(sn.remainingBlocks)} ${T('blocks')}`), kv(T('date'), eta(sn.estTime)), kv(T('snapshot size'), sz(sn.size)),
+    ].join('')}</div></section>`;
+    if (!st) return snap + `<section class="xb xw" aria-label="${esc(T('Storage'))}"><h2><span>${esc(T('STORAGE'))}</span></h2><div><p class="dim">${esc(T('collecting storage data'))}</p></div></section>`;
+    const f = st.files, n = st.node || {}, u = st.utxo;
+    const parts = f
+      ? [['block files', f.blocks, lim.blocks], ['undo files', f.undo, lim.undo], ['block index and headers', f.blockIndex, lim.headers], ['UTXO set', f.chainstate], ['snapshots', f.snapshots], ['indexes', f.indexes], ['other', f.other], ['explorer index', st.explorerDb]]
+      : [['blocks and undo', n.sizeOnDisk, (lim.blocks || 0) + (lim.undo || 0)], ['UTXO set', u && u.diskSize], ['explorer index', st.explorerDb]];
+    const total = parts.reduce((a, [, v]) => a + (v || 0), 0);
+    const max = (lim.headers || 0) + (lim.blocks || 0) + (lim.undo || 0);
+    const rows = parts.map(([k, v, m]) => kv(T(k), m ? `${sz(v)} <span class="dim">/ ${sz(m)}</span>` : sz(v))).join('');
+    const net = f ? f.total + (st.explorerDb || 0) : total;
+    const bd = `<section class="xb" aria-label="${esc(T('Storage'))}"><h2><span>${esc(T('STORAGE'))}</span><em>${esc(T(f ? 'used / possible maximum' : 'as reported by the node'))}</em></h2><div>${rows}</div></section>`;
+    const per = u && u.txouts ? u.diskSize / u.txouts : null;
+    const utxo = `<section class="xb" aria-label="${esc(T('Chain state'))}"><h2><span>${esc(T('CHAIN STATE'))}</span><em>${esc(T('pruned node'))}</em></h2><div>${meter(max ? Math.min(1, net / max) : 0, 24)}${[
+      kv(T('total on disk'), `<span class="hl">${sz(net)}</span>`), kv(T('possible maximum'), sz(max)), kv(T('headers'), num(n.headers)), kv(T('pruned'), n.pruned ? T('yes') : T('no')),
+      kv(T('UTXO count'), u ? num(u.txouts) : '-'), kv(T('transactions with UTXOs'), u ? num(u.transactions) : '-'), kv(T('bytes per UTXO'), per == null ? '-' : Math.round(per) + ' B'), kv(T('UTXO set on disk'), sz(u ? u.diskSize : null)),
+    ].join('')}</div></section>`;
+    const when = st.updated ? `<p class="dim">${esc(T('updated'))} ${stamp(st.updated)} | ${esc(T('refreshed every 10 minutes, figures of this node'))}</p>` : '';
+    return snap + bd + utxo + `<div class="xw">${when}</div>`;
+  }
+
+  function boxes(d, sto) {
     const e = d.epoch, h = d.halving, i = Modules.info || {};
     const slow = e.blockTime != null && e.blockTime > e.targetBlockTime;
     const testnet = i.minDifficultyRule ? `<p class="warn">${esc(T('this network allows minimum difficulty blocks, the forecast is only a rough guide'))}</p>` : '';
@@ -400,7 +428,7 @@ Views.difficulty = (() => {
     ].join('')}</div></section>
     <section class="xb" aria-label="${esc(T('Supply'))}"><h2><span>${esc(T('SUPPLY'))}</span><em>${esc(T('from the subsidy schedule'))}</em></h2><div>${meter(h.issued / h.maxSupply, 24)}${[
       kv(T('issued'), `<span class="hl">${amt(h.issued)} ${unitName()}</span>`), kv(T('share of the maximum'), FMT.pct((h.issued / h.maxSupply) * 100)), kv(T('maximum'), amt(h.maxSupply) + ' ' + unitName()), kv(T('still to come'), amt(h.maxSupply - h.issued) + ' ' + unitName()),
-    ].join('')}<p class="dim">${esc(T('Fees, lost coins and unspendable outputs are not counted.'))}</p></div></section>`;
+    ].join('')}<p class="dim">${esc(T('Fees, lost coins and unspendable outputs are not counted.'))}</p></div></section>${storageBoxes(sto)}`;
     $('#statusline').innerHTML = `<span>${esc(T('net'))} <b>${esc(i.network || '')}</b></span><span>${esc(T('difficulty'))} <b>${FMT.diff(d.difficulty)}</b></span><span>${esc(T('adjustment'))} <b>${sign(e.changePct)}</b></span>`;
     sched = h.schedule;
     schedule();
@@ -423,9 +451,9 @@ Views.difficulty = (() => {
 
   async function load() {
     try {
-      const [d, h, gr] = await Promise.all([get('/difficulty'), get('/difficulty/history'), get('/graphs?range=30d').catch(() => null)]);
+      const [d, h, gr, sto] = await Promise.all([get('/difficulty'), get('/difficulty/history'), get('/graphs?range=30d').catch(() => null), get('/storage').catch(() => null)]);
       if (gr && dchart) dchart.set(Dual.points(gr.points));
-      boxes(d);
+      boxes(d, sto);
       paint($('#d-boxes'));
       history(h);
     } catch (e) { $('#d-boxes').innerHTML = `<p class="err">${esc(e.message)}</p>`; }

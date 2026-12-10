@@ -12,6 +12,7 @@ mod pending;
 pub mod pools;
 mod poll;
 mod stats;
+mod storage;
 pub mod store;
 pub mod web;
 
@@ -130,6 +131,7 @@ pub struct Chain {
     fiat: fiat::Fiat,
     pending: std::sync::Mutex<pending::Pending>,
     scan: tokio::sync::Mutex<detail::ScanState>,
+    storage: std::sync::Mutex<Option<Arc<serde_json::Value>>>,
     index: std::sync::Mutex<indexer::IndexState>,
     pub hrp: &'static str,
     pub streams: AtomicUsize,
@@ -169,6 +171,7 @@ impl Chain {
             fiat: fiat::Fiat::new(&cfg.explorer),
             pending: Default::default(),
             scan: Default::default(),
+            storage: Default::default(),
             index: std::sync::Mutex::new(Default::default()),
             hrp: cfg.network().map(|n| n.hrp).unwrap_or("be"),
             streams: AtomicUsize::new(0),
