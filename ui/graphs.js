@@ -400,7 +400,7 @@ Views.difficulty = (() => {
       : [['blocks and undo', n.sizeOnDisk, (lim.blocks || 0) + (lim.undo || 0)], ['UTXO set', u && u.diskSize], ['explorer index', st.explorerDb]];
     const total = parts.reduce((a, [, v]) => a + (v || 0), 0);
     const max = (lim.headers || 0) + (lim.blocks || 0) + (lim.undo || 0);
-    const rows = parts.map(([k, v, m]) => kv(T(k), m ? `${sz(v)} <span class="dim">/ ${sz(m)}</span>` : sz(v))).join('');
+    const rows = parts.map(([k, v, m]) => kv(T(k), m ? `${sz(v)} <span class="dim">/ ${sz(m)}</span>` : sz(v)) + (m ? meter(Math.min(1, (v || 0) / m), 24) : '')).join('');
     const net = f ? f.total + (st.explorerDb || 0) : total;
     const bd = `<section class="xb" aria-label="${esc(T('Storage'))}"><h2><span>${esc(T('STORAGE'))}</span><em>${esc(T(f ? 'used / possible maximum' : 'as reported by the node'))}</em></h2><div>${rows}</div></section>`;
     const per = u && u.txouts ? u.diskSize / u.txouts : null;

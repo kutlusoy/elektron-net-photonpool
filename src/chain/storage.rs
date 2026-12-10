@@ -102,12 +102,13 @@ impl Chain {
         let h = c.tip.height;
         let last = h / interval * interval;
         let next = last + interval;
+        let kept = (h as u64 + 1).min(interval as u64);
         let stored = self.storage.lock().unwrap().clone();
         let size = stored.as_ref().and_then(|s| s["files"]["snapshotFiles"].as_array().and_then(|f| f.iter().find(|x| x["height"] == last).cloned())).and_then(|f| f["size"].as_u64());
         json!({
             "snapshot": {"interval": interval, "height": h, "lastCheckpoint": last, "nextCheckpoint": next, "remainingBlocks": next - h,
                          "estTime": c.tip.time + (next - h) as u64 * super::blocks::BLOCK_SPACING, "size": size},
-            "limits": {"headers": (h as u64 + 1) * HEADER_BYTES, "blocks": interval as u64 * MAX_BLOCK_BYTES, "undo": interval as u64 * MAX_BLOCK_BYTES},
+            "limits": {"headers": (h as u64 + 1) * HEADER_BYTES, "blocks": kept * MAX_BLOCK_BYTES, "undo": kept * MAX_BLOCK_BYTES, "keptBlocks": kept},
             "storage": stored.map(|s| (*s).clone()),
         })
     }
