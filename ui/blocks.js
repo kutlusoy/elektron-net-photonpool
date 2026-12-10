@@ -5,6 +5,11 @@ const { get, rate, vbytes, wbytes, dur, stamp, fillPct, hueOf, paint, kv, meter,
 const lnk = (href, text, cls) => `<a class="${cls || ''}" href="${esc(href)}">${esc(text)}</a>`;
 const elek = (l) => (l == null ? '-' : amt(l) + ' ' + unitName());
 const copyBtn = (text) => `<button type="button" class="cp" data-copy="${esc(text)}" aria-label="${esc(T('copy to clipboard'))}">${esc(T('COPY'))}</button>`;
+// Polling re-renders the page; details the reader opened stay open (matched by their position).
+const keepOpen = async (fn) => {
+  const open = [...document.querySelectorAll('main details')].map((d) => d.open);
+  try { await fn(); } finally { document.querySelectorAll('main details').forEach((d, i) => { if (open[i]) d.open = true; }); }
+};
 const hashRow = (label, h, href) => `<div class="hrow"><span class="k">${esc(label)}</span><span class="hv">${href ? lnk(href, h) : esc(h)}</span>${copyBtn(h)}</div>`;
 const h2 = (title, sub, id) => `<h2><span>${esc(T(title))}</span>${sub ? `<em${id ? ` id="${id}"` : ''}>${esc(T(sub))}</em>` : id ? `<em id="${id}"></em>` : ''}</h2>`;
 
@@ -542,7 +547,7 @@ Views.tx = (() => {
     copyHandler(root, offs);
     Modules.ready.then(() => load(true));
     // an unconfirmed or young transaction follows the chain
-    timers.push(setInterval(() => { if (t && !t.replaced && (!t.status.confirmed || t.status.confirmations < 6)) load(false); }, 10000));
+    timers.push(setInterval(() => { if (t && !t.replaced && (!t.status.confirmed || t.status.confirmations < 6)) keepOpen(() => load(false)); }, 10000));
   }
   function unmount() { timers.splice(0).forEach(clearInterval); offs.splice(0).forEach((f) => f()); }
   return { mount, unmount };
@@ -691,7 +696,7 @@ Views.address = (() => {
     $('#a-chkbtn').addEventListener('click', check);
     $('#a-head').innerHTML = `<h1 class="xh"><span>${esc(T('ADDRESS'))}</span>${isPq(addr) ? pqTag() : ''}</h1>${hashRow(T('address'), addr)}<p class="watch">${Alerts.button('address', addr)}</p>`;
     Modules.ready.then(() => load(true));
-    timers.push(setInterval(() => load(false), 10000));
+    timers.push(setInterval(() => keepOpen(() => load(false)), 10000));
     timers.push(setInterval(nodeBalance, 60000));
   }
   function unmount() { timers.splice(0).forEach(clearInterval); offs.splice(0).forEach((f) => f()); }
