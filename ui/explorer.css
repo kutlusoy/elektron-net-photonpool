@@ -207,6 +207,7 @@ a.addr:hover, a.addr:focus-visible { text-decoration: underline dotted; }
 
 /* post-quantum: gold, apart from the fee rate hues */
 :root { --pq: #ffc94d; }
+.ex .optag { font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .04em; color: var(--c1); border: 1px solid currentColor; padding: 0 6px; margin-left: 8px; vertical-align: middle; opacity: .85; }
 .ex .pqtag { font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .1em; color: #1a1200; background: var(--pq); padding: 0 6px; margin-left: 8px; vertical-align: middle; box-shadow: 0 0 8px rgba(255, 201, 77, .55); }
 .tile.pq { border-color: var(--pq); box-shadow: inset 0 0 18px rgba(255, 201, 77, .2), 0 0 10px rgba(255, 201, 77, .35); }
 .pqchip { font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .08em; color: var(--pq); border: 1px solid var(--pq); padding: 0 4px; text-shadow: 0 0 6px rgba(255, 201, 77, .6); white-space: nowrap; }

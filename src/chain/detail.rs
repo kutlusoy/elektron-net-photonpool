@@ -119,6 +119,23 @@ fn is_pq(script_pub_key: &Value) -> bool {
     script_pub_key["type"] == "witness_unknown" && script_pub_key["hex"].as_str().is_some_and(|h| h.len() == 84 && h.starts_with("5228"))
 }
 
+/// The two data outputs of a coinbase: `OP_RETURN aa21a9ed <32 bytes>` is the witness commitment, `OP_RETURN <height> <32 bytes>` the UTXO attestation.
+fn coinbase_tag(script_pub_key: &Value) -> Option<&'static str> {
+    if script_pub_key["type"] != "nulldata" {
+        return None;
+    }
+    let b = hex::decode(script_pub_key["hex"].as_str()?).ok()?;
+    if b.len() >= 38 && b[..6] == [0x6a, 0x24, 0xaa, 0x21, 0xa9, 0xed] {
+        return Some("witness commitment");
+    }
+    let push = match *b.get(1)? {
+        0x00 | 0x51..=0x60 => 1,
+        n @ 1..=4 => 1 + n as usize,
+        _ => return None,
+    };
+    (b[0] == 0x6a && b.len() >= 2 + push && b.get(1 + push) == Some(&0x20) && b.len() >= 1 + push + 33).then_some("utxo attestation")
+}
+
 /// Witness of a PQ spend (EIP-2, SLH-DSA-SHA2-128s): the signature of 7,856 bytes and the public key of 32 bytes.
 const PQ_WITNESS: [usize; 2] = [7856, 32];
 
@@ -219,7 +236,7 @@ fn tx_json(t: &Value) -> Value {
     let is_coinbase = t["vin"].get(0).is_some_and(|i| i.get("coinbase").is_some());
     let outputs: Vec<Value> = t["vout"].as_array().map(|a| a.iter().map(|o| {
         let sp = &o["scriptPubKey"];
-        json!({"n": o["n"], "value": lep(&o["value"]), "address": sp["address"], "type": sp["type"], "script": sp["hex"], "asm": sp["asm"], "pq": is_pq(sp)})
+        json!({"n": o["n"], "value": lep(&o["value"]), "address": sp["address"], "type": sp["type"], "script": sp["hex"], "asm": sp["asm"], "pq": is_pq(sp), "tag": if is_coinbase { coinbase_tag(sp) } else { None }})
     }).collect()).unwrap_or_default();
     let total_out: i64 = outputs.iter().filter_map(|o| o["value"].as_i64()).sum();
     let fee = if is_coinbase { None } else { lep(&t["fee"]).or(if all_known { Some(total_in - total_out) } else { None }) };
@@ -653,6 +670,17 @@ impl Chain {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn coinbase_data_outputs_are_tagged() {
+        let o = |h: &str| json!({"type": "nulldata", "hex": h});
+        let wc = format!("6a24aa21a9ed{}", "00".repeat(32));
+        assert_eq!(coinbase_tag(&o(&wc)), Some("witness commitment"));
+        assert_eq!(coinbase_tag(&o(&format!("6a03a1860120{}", "11".repeat(32)))), Some("utxo attestation"));
+        assert_eq!(coinbase_tag(&o(&format!("6a5520{}", "11".repeat(32)))), Some("utxo attestation"));
+        assert_eq!(coinbase_tag(&o("6a0401020304")), None);
+        assert_eq!(coinbase_tag(&json!({"type": "witness_v0_keyhash", "hex": "0014"})), None);
+    }
     use super::*;
     use crate::config::Config;
     use crate::rpc::NodeRpc;

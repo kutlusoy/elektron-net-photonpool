@@ -41,7 +41,7 @@ function copyHandler(root, offs) {
 }
 
 const pqTag = () => `<em class="pqtag" title="${esc(T('post-quantum output (witness version 2, SLH-DSA)'))}">PQ</em>`;
-const who = (o) => (o.address ? `<span class="who"><a class="addr" href="/address/${esc(o.address)}">${esc(o.address)}</a>${o.pq ? pqTag() : ''}</span>` : span('dim', o.type === 'nulldata' ? T('OP_RETURN, no address') : o.type ? o.type : T('no address')));
+const who = (o) => (o.address ? `<span class="who"><a class="addr" href="/address/${esc(o.address)}">${esc(o.address)}</a>${o.pq ? pqTag() : ''}</span>` : o.type === 'nulldata' ? `${span('dim', 'OP_RETURN')}${o.tag ? `<em class="optag">${esc(o.tag === 'witness commitment' ? 'Witness Commitment' : 'UTXO Attestation')}</em>` : ''}` : span('dim', o.type ? o.type : T('no address')));
 
 // a list that shows the first entries and keeps the rest one tap away
 function folded(items, max, label) {
