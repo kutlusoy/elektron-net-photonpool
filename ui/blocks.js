@@ -41,7 +41,7 @@ function copyHandler(root, offs) {
 }
 
 const pqTag = () => `<em class="pqtag" title="${esc(T('post-quantum output (witness version 2, SLH-DSA)'))}">PQ</em>`;
-const who = (o) => (o.address ? `<span class="who"><a class="addr" href="/address/${esc(o.address)}">${esc(o.address)}</a>${o.pq ? pqTag() : ''}</span>` : o.type === 'nulldata' ? `${span('dim', 'OP_RETURN')}${o.tag ? `<em class="optag">${esc(o.tag === 'witness commitment' ? 'Witness Commitment' : 'UTXO Attestation')}</em>` : ''}` : span('dim', o.type ? o.type : T('no address')));
+const who = (o) => (o.address ? `<span class="who"><a class="addr" href="/address/${esc(o.address)}">${esc(o.address)}</a>${o.pq ? pqTag() : ''}</span>` : o.type === 'nulldata' ? `<span class="who">${span('dim', 'OP_RETURN')}${o.tag ? `<em class="optag">${esc(o.tag === 'witness commitment' ? 'Witness Commitment' : 'UTXO Attestation')}</em>` : ''}</span>` : span('dim', o.type ? o.type : T('no address')));
 
 // a list that shows the first entries and keeps the rest one tap away
 function folded(items, max, label) {
@@ -55,9 +55,24 @@ function inputLi(i) {
   const wit = i.pq && i.witnessSizes ? `<span class="wit">${esc(T('witness'))} ${i.witnessSizes.map((n) => num(n) + ' B').join(' + ')}</span><span class="dim">${esc(i.pqBy === 'script' ? T('PQ by output script') : T('PQ by signature shape'))}</span>` : '';
   return `<li class="io">${who(i)}<span class="v">${i.value == null ? span('dim', T('unknown')) : amt(i.value)}</span>${from}${wit}</li>`;
 }
+// what an OP_RETURN output carries: the commitment of a witness commitment, height and UTXO set hash of an attestation, always the raw script
+function dataRows(o) {
+  const h = o.script || '', rows = [];
+  if (o.tag === 'witness commitment') rows.push(['commitment', h.slice(12, 76)]);
+  else if (o.tag === 'utxo attestation') {
+    const b = parseInt(h.slice(2, 4), 16), n = b >= 1 && b <= 4 ? b : 0, hs = n ? h.slice(4, 4 + n * 2).match(/../g).reverse().join('') : '';
+    const height = n ? parseInt(hs, 16) : b >= 0x51 ? b - 0x50 : 0, at = 4 + n * 2 + 2;
+    rows.push(['height', num(height)], ['UTXO set hash', h.slice(at, at + 64)]);
+    if (h.length > at + 64) rows.push(['extra bytes', h.slice(at + 64)]);
+  }
+  if (o.asm) rows.push(['ASM', o.asm]);
+  if (h) rows.push(['HEX', h]);
+  return rows.map(([k, v]) => `<div class="odr"><span class="dim">${esc(k)}</span> <span class="hash">${esc(v)}</span></div>`).join('');
+}
 function outputLi(o) {
   const st = o.spent === true ? `<em class="st sp">${esc(T('SPENT'))}</em>` : o.spent === false ? `<em class="st un">${esc(T('UNSPENT'))}</em>` : '';
-  return `<li class="io">${who(o)}<span class="v">${o.value == null ? '-' : amt(o.value)}</span>${st}</li>`;
+  const data = o.type === 'nulldata' && o.script ? `<details class="od"><summary>${esc(T('Details'))}</summary>${dataRows(o)}</details>` : '';
+  return `<li class="io">${who(o)}<span class="v">${o.value == null ? '-' : amt(o.value)}</span>${st}${data}</li>`;
 }
 const flow = (t, max) => `<div class="flow"><ul class="ins">${folded(t.inputs.map(inputLi), max, T('inputs'))}</ul><div class="arrow" aria-hidden="true">&rarr;</div><ul class="outs">${folded(t.outputs.map(outputLi), max, T('outputs'))}</ul></div>`;
 
