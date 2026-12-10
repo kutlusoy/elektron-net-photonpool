@@ -374,7 +374,7 @@ Views.difficulty = (() => {
     <main class="ex">
       ${Ex.searchHtml()}
       <div class="xhead"><h1 class="xh"><span>${esc(T('DIFFICULTY AND HALVING'))}</span></h1></div>
-      <div class="xg" id="d-boxes"></div>
+      <div class="xg x3" id="d-boxes"></div>
       <section class="xb xw gcard" aria-label="${esc(T('HASH RATE AND DIFFICULTY'))}"><h2><span>${esc(T('HASH RATE AND DIFFICULTY'))}</span><em>30d</em></h2><div><div class="gwrap gtall"><canvas id="d-dc" aria-label="${esc(T('HASH RATE AND DIFFICULTY'))}"></canvas></div><div class="tip" id="d-dt"></div></div></section>
       <section class="xb xw gcard" aria-label="${esc(T('DIFFICULTY'))}"><h2><span>${esc(T('DIFFICULTY'))}</span><em id="d-gv">${esc(T('at each adjustment'))}</em></h2><div><div class="gwrap"><canvas id="d-gc" aria-label="${esc(T('DIFFICULTY'))}"></canvas></div><div class="tip" id="d-gt" role="status"></div></div></section>
       <section class="xb xw" aria-label="${esc(T('Adjustments'))}"><h2><span>${esc(T('ADJUSTMENTS'))}</span><em>${esc(T('first block of each epoch, newest first'))}</em></h2><div id="d-hist"></div></section>
@@ -395,13 +395,14 @@ Views.difficulty = (() => {
     ].join('')}</div></section>`;
     if (!st) return snap + `<section class="xb xw" aria-label="${esc(T('Storage'))}"><h2><span>${esc(T('STORAGE'))}</span></h2><div><p class="dim">${esc(T('collecting storage data'))}</p></div></section>`;
     const f = st.files, n = st.node || {}, u = st.utxo;
+    const cs = f ? (f.chainstate || (u && u.diskSize) || 0) : 0;
     const parts = f
-      ? [['block files', f.blocks, lim.blocks], ['undo files', f.undo, lim.undo], ['block index and headers', f.blockIndex, lim.headers], ['UTXO set', f.chainstate], ['snapshots', f.snapshots], ['indexes', f.indexes], ['other', f.other], ['explorer index', st.explorerDb]]
+      ? [['block files', f.blocks, lim.blocks], ['undo files', f.undo, lim.undo], ['block index and headers', f.blockIndex, lim.headers], ['UTXO set', cs], ['snapshots', f.snapshots], ['indexes', f.indexes], ['other', f.other], ['explorer index', st.explorerDb]]
       : [['blocks and undo', n.sizeOnDisk, (lim.blocks || 0) + (lim.undo || 0)], ['UTXO set', u && u.diskSize], ['explorer index', st.explorerDb]];
     const total = parts.reduce((a, [, v]) => a + (v || 0), 0);
     const max = (lim.headers || 0) + (lim.blocks || 0) + (lim.undo || 0);
     const rows = parts.map(([k, v, m]) => kv(T(k), m ? `${sz(v)} <span class="dim">/ ${sz(m)}</span>` : sz(v)) + (m ? meter(Math.min(1, (v || 0) / m), 24) : '')).join('');
-    const net = f ? f.total + (st.explorerDb || 0) : total;
+    const net = f ? f.total - f.chainstate + cs + (st.explorerDb || 0) : total;
     const bd = `<section class="xb" aria-label="${esc(T('Storage'))}"><h2><span>${esc(T('STORAGE'))}</span><em>${esc(T(f ? 'used / possible maximum' : 'as reported by the node'))}</em></h2><div>${rows}</div></section>`;
     const per = u && u.txouts ? u.diskSize / u.txouts : null;
     const utxo = `<section class="xb" aria-label="${esc(T('Chain state'))}"><h2><span>${esc(T('CHAIN STATE'))}</span><em>${esc(T('pruned node'))}</em></h2><div>${meter(max ? Math.min(1, net / max) : 0, 24)}${[
@@ -409,7 +410,7 @@ Views.difficulty = (() => {
       kv(T('UTXO count'), u ? num(u.txouts) : '-'), kv(T('transactions with UTXOs'), u ? num(u.transactions) : '-'), kv(T('bytes per UTXO'), per == null ? '-' : Math.round(per) + ' B'), kv(T('UTXO set on disk'), sz(u ? u.diskSize : null)),
     ].join('')}</div></section>`;
     const when = st.updated ? `<p class="dim">${esc(T('updated'))} ${stamp(st.updated)} | ${esc(T('refreshed every 10 minutes, figures of this node'))}</p>` : '';
-    return snap + bd + utxo + `<div class="xw">${when}</div>`;
+    return snap + bd + utxo + `<div style="grid-column:1/-1">${when}</div>`;
   }
 
   function boxes(d, sto) {
