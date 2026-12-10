@@ -601,6 +601,7 @@ Views.address = (() => {
     loading = true;
     const btn = $('#a-more');
     btn.disabled = true;
+    let again = false;
     try {
       const p = await get(`/address/${encodeURIComponent(addr)}/txs` + (last ? `?after=${last.height}:${last.pos}` : ''));
       const rows = p.txs.map((t) => `<tr><td data-label="txid"><a href="/tx/${esc(t.txid)}">${esc(short(t.txid, 10, 8))}</a></td><td data-label="${esc(T('block'))}"><a href="/block/${esc(t.height)}">${num(t.height)}</a></td><td data-label="${esc(T('time'))}">${t.time ? esc(stamp(t.time)) : '-'}</td><td data-label="${esc(T('change'))}" class="${t.delta < 0 ? 'neg' : 'pos'}">${t.delta > 0 ? '+' : ''}${amt(t.delta)}</td></tr>`).join('');
@@ -611,9 +612,11 @@ Views.address = (() => {
       $('#a-txsec').hidden = !shown;
       $('#a-count').textContent = num(shown) + (p.more ? '+' : '');
       btn.hidden = !p.more;
+      again = !!p.more;
     } catch (e) { $('#a-txs').insertAdjacentHTML('beforeend', `<p class="err">${esc(e.message)}</p>`); }
     btn.disabled = false;
     loading = false;
+    return again;
   }
 
   const VERDICT = {
@@ -677,7 +680,7 @@ Views.address = (() => {
       $('#a-chk').hidden = false;
       status(a);
       if (first) { more(); utxos(); nodeBalance(); }
-      else if (changed || (a.index && !a.index.complete)) { shown = 0; last = null; more(); utxos(); }
+      else if (changed || (a.index && !a.index.complete)) { const keep = shown; shown = 0; last = null; utxos(); let m; do { m = await more(); } while (m && shown < keep); }
     } catch (e) {
       if (first) $('#a-head').insertAdjacentHTML('beforeend', `<p class="${e.status === 400 ? 'warn' : 'err'}">${esc(e.status === 400 ? T(e.message) : T('the explorer does not answer') + ' (' + e.message + ')')}</p>`);
     }
