@@ -664,5 +664,6 @@ I18n.add('ru', 'Русский', {
  "WORKER": "ВОРКЕР",
  "LAST": "ПОСЛ.",
  "BAD": "ПЛОХ",
- "all": "все"
+ "all": "все",
+ "block height, hash, transaction id or address": "высота блока, хеш, ID транзакции или адрес"
 });

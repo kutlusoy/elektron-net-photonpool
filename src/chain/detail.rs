@@ -553,7 +553,11 @@ impl Chain {
         if self.store.is_none() || !self.cfg.index_addresses {
             return Err(DetailError::Bad("the address index is switched off"));
         }
-        let a = addr.trim().to_ascii_lowercase();
+        let t = addr.trim();
+        if crate::addr::is_legacy(t) {
+            return Ok(t.to_string());
+        }
+        let a = t.to_ascii_lowercase();
         if a.len() > 100 || crate::addr::script_for_address(&a, self.hrp).is_err() {
             return Err(DetailError::Bad("not a valid address of this network"));
         }
@@ -659,6 +663,9 @@ impl Chain {
                 Err(DetailError::NotFound) => json!({"type": "none"}),
                 Err(e) => return Err(e),
             });
+        }
+        if crate::addr::is_legacy(q) {
+            return Ok(json!({"type": "address", "id": q}));
         }
         let lower = q.to_ascii_lowercase();
         if ["be1", "tbe1", "rbe1"].iter().any(|p| lower.starts_with(p)) && q.bytes().all(|b| b.is_ascii_alphanumeric()) {

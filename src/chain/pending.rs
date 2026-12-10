@@ -52,7 +52,7 @@ fn parse(tx: &Value, entry: &Value) -> Tx {
             .flatten()
             .filter_map(|i| {
                 let o = if prevout { &i["prevout"] } else { i };
-                Some((o["scriptPubKey"]["address"].as_str()?.to_ascii_lowercase(), lep(&o["value"])?))
+                Some((o["scriptPubKey"]["address"].as_str()?.to_string(), lep(&o["value"])?))
             })
             .collect()
     };

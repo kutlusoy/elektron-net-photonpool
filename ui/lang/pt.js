@@ -664,5 +664,6 @@ I18n.add('pt', 'Português', {
  "WORKER": "WORKER",
  "LAST": "ÚLT.",
  "BAD": "MAU",
- "all": "tudo"
+ "all": "tudo",
+ "block height, hash, transaction id or address": "altura do bloco, hash, ID da transação ou endereço"
 });

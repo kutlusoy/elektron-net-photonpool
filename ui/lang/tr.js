@@ -664,5 +664,6 @@ I18n.add('tr', 'Türkçe', {
  "WORKER": "ÇALIŞAN",
  "LAST": "SON",
  "BAD": "KÖTÜ",
- "all": "tümü"
+ "all": "tümü",
+ "block height, hash, transaction id or address": "blok yüksekliği, hash, işlem kimliği veya adres"
 });

@@ -664,5 +664,6 @@ I18n.add('nl', 'Nederlands', {
  "WORKER": "WORKER",
  "LAST": "LAATST",
  "BAD": "FOUT",
- "all": "alles"
+ "all": "alles",
+ "block height, hash, transaction id or address": "blokhoogte, hash, transactie-ID of adres"
 });

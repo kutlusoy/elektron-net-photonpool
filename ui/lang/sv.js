@@ -664,5 +664,6 @@ I18n.add('sv', 'Svenska', {
  "WORKER": "WORKER",
  "LAST": "SENAST",
  "BAD": "FEL",
- "all": "alla"
+ "all": "alla",
+ "block height, hash, transaction id or address": "blockhöjd, hash, transaktions-ID eller adress"
 });

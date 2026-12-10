@@ -664,5 +664,6 @@ I18n.add('el', 'Ελληνικά', {
  "WORKER": "WORKER",
  "LAST": "ΤΕΛ.",
  "BAD": "ΚΑΚΑ",
- "all": "όλα"
+ "all": "όλα",
+ "block height, hash, transaction id or address": "ύψος μπλοκ, hash, ID συναλλαγής ή διεύθυνση"
 });

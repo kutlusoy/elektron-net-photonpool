@@ -664,7 +664,8 @@ Views.address = (() => {
 
   function mount(root) {
     chrome();
-    addr = decodeURIComponent(location.pathname.split('/')[2] || '').toLowerCase();
+    addr = decodeURIComponent(location.pathname.split('/')[2] || '');
+    if (/^(t|r)?be1/i.test(addr)) addr = addr.toLowerCase();
     shown = 0; last = null; loading = false; incomplete = false; lastN = null; nodeBal = null; lastA = null;
     document.title = pageTitle(T('Address') + ' ' + short(addr, 8, 4));
     root.innerHTML = TEMPLATE();

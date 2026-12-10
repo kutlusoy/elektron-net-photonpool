@@ -87,7 +87,7 @@ const meter = (frac, cells) => {
   return `<div class="meter" role="img" aria-label="${Math.round(frac * 100)} percent">${Array.from({ length: cells }, (_, i) => `<i${i < on ? ' class="on"' : ''}></i>`).join('')}</div>`;
 };
 
-const searchHtml = () => `<form class="xsearch" role="search"><input type="search" name="q" placeholder="${esc(T('block height, block hash or transaction id'))}" autocomplete="off" spellcheck="false" maxlength="100" aria-label="${esc(T('Search'))}"><button type="submit">${esc(T('GO'))}</button><span class="xmsg" role="status"></span></form>`;
+const searchHtml = () => `<form class="xsearch" role="search"><input type="search" name="q" placeholder="${esc(T('block height, hash, transaction id or address'))}" autocomplete="off" spellcheck="false" maxlength="100" aria-label="${esc(T('Search'))}"><button type="submit">${esc(T('GO'))}</button><span class="xmsg" role="status"></span></form>`;
 function bindSearch(root) {
   const f = root.querySelector('.xsearch');
   if (!f) return;
