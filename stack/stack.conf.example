@@ -15,7 +15,7 @@ SERVICE=both
 # testnet4 the test network testnet4 (P2P 48333, own data below data/node/testnet4, the pool registry is not used)
 # Options: mainnet | testnet4. Default mainnet.
 NETWORK=mainnet
-# Nodes to connect to, needed on testnet4 because it has no DNS seeds. Options: comma separated host or host:port, or empty. Default empty.
+# Nodes to connect to, needed on testnet4 because it has no DNS seeds. Leave empty on the first testnet4 node (it is the seed, other nodes add it). Options: comma separated host or host:port, or empty. Default empty.
 ADDNODES=
 
 # --- Public page and HTTPS (Caddy) ---
