@@ -377,8 +377,8 @@ Views.block = (() => {
     const h = b.height;
     const have = stripList.some((x) => x.height === h);
     if (!have) {
-      const tipH = ((Modules.info || {}).tip || {}).height;
-      try { stripList = await get('/blocks/' + Math.min(tipH == null ? h : tipH, h + 6)); } catch (_) { return; }
+      try { stripList = await get('/blocks/' + (h + 6)); } catch (_) { stripList = []; }
+      if (!stripList.some((x) => x.height === h)) { try { stripList = await get('/blocks/' + h); } catch (_) { return; } }
     }
     stripDraw();
   }
