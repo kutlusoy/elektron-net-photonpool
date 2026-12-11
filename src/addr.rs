@@ -1,8 +1,13 @@
 use anyhow::{bail, Result};
 
+/// The test networks of the main branch of the node use the upstream prefixes (tb, bcrt), the post-quantum branch tbe and rbe: both are accepted.
+fn same_hrp(got: &str, want: &str) -> bool {
+    got == want || matches!((got, want), ("tb", "tbe") | ("tbe", "tb") | ("bcrt", "rbe") | ("rbe", "bcrt"))
+}
+
 pub fn script_for_address(addr: &str, hrp: &str) -> Result<Vec<u8>> {
     let (got, version, program) = bech32::segwit::decode(addr)?;
-    if got.as_str() != hrp {
+    if !same_hrp(got.as_str(), hrp) {
         bail!("address {addr} has prefix {}, expected {hrp}", got.as_str());
     }
     let v = version.to_u8();
@@ -42,7 +47,7 @@ pub fn is_legacy(addr: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::is_legacy;
+    use super::{is_legacy, script_for_address};
 
     #[test]
     fn legacy_addresses_are_checked_by_checksum() {
@@ -51,5 +56,13 @@ mod tests {
         assert!(!is_legacy("1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN3"));
         assert!(!is_legacy("be1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh"));
         assert!(!is_legacy("1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2".to_lowercase().as_str()));
+    }
+
+    #[test]
+    fn test_network_prefixes_of_both_node_branches_are_accepted() {
+        let a = "tb1q004qdhkzcwv7xdg3uk8m4g207xe0nzdjw54xrk";
+        assert!(script_for_address(a, "tb").is_ok());
+        assert!(script_for_address(a, "tbe").is_ok());
+        assert!(script_for_address(a, "be").is_err());
     }
 }
