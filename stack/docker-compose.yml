@@ -11,7 +11,7 @@ services:
         ELEKTRON_REF: ${ELEKTRON_REF:-main}
     restart: unless-stopped
     ports:
-      - "8333:8333"                    # P2P, public. RPC (8332) is never published.
+      - "${P2P_PORT:-8333}:${P2P_PORT:-8333}"   # P2P, public (8333 mainnet, 48333 testnet4). RPC is never published.
     volumes:
       - ./node/elektron.conf:/config/elektron.conf:ro
       - ./data/node:/data

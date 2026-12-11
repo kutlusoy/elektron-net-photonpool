@@ -10,6 +10,14 @@
 # Options: pool | mempool | both. Default both.
 SERVICE=both
 
+# --- Network ---
+# mainnet  the Elektron Net main network (P2P 8333)
+# testnet4 the test network testnet4 (P2P 48333, own data below data/node/testnet4, the pool registry is not used)
+# Options: mainnet | testnet4. Default mainnet.
+NETWORK=mainnet
+# Nodes to connect to, needed on testnet4 because it has no DNS seeds. Options: comma separated host or host:port, or empty. Default empty.
+ADDNODES=
+
 # --- Public page and HTTPS (Caddy) ---
 # Domain of the pool (its DNS A/AAAA record must point at this server). Leave empty to run without
 # Caddy: the public page is then only available on 127.0.0.1:8082.
