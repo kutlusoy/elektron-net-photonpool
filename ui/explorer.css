@@ -389,3 +389,5 @@ button.tile.older { flex: 0 0 110px; justify-content: center; align-items: cente
 .sk path:hover, .sk path.hv { fill-opacity: .8; stroke-opacity: 1; }
 .sk rect.bar { filter: drop-shadow(0 0 4px currentColor); }
 .gwrap.gtall { height: 300px; }
+
+.optxt { color: var(--fg); font-style: normal; margin-left: 8px; overflow-wrap: anywhere; }

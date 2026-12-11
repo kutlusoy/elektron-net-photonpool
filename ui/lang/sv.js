@@ -698,5 +698,6 @@ I18n.add('sv', 'Svenska', {
  "bytes per UTXO": "byte per UTXO",
  "UTXO set on disk": "UTXO-uppsättning på disk",
  "updated": "uppdaterad",
- "refreshed every 10 minutes, figures of this node": "uppdateras var 10:e minut, värden för denna nod"
+ "refreshed every 10 minutes, figures of this node": "uppdateras var 10:e minut, värden för denna nod",
+ "text": "text"
 });

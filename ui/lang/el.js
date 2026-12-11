@@ -698,5 +698,6 @@ I18n.add('el', 'Ελληνικά', {
  "bytes per UTXO": "byte ανά UTXO",
  "UTXO set on disk": "σύνολο UTXO στον δίσκο",
  "updated": "ενημερώθηκε",
- "refreshed every 10 minutes, figures of this node": "ανανεώνεται κάθε 10 λεπτά, τιμές αυτού του κόμβου"
+ "refreshed every 10 minutes, figures of this node": "ανανεώνεται κάθε 10 λεπτά, τιμές αυτού του κόμβου",
+ "text": "κείμενο"
 });

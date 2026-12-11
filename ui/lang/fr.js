@@ -698,5 +698,6 @@ I18n.add('fr', 'Français', {
  "bytes per UTXO": "octets par UTXO",
  "UTXO set on disk": "ensemble UTXO sur disque",
  "updated": "mis à jour",
- "refreshed every 10 minutes, figures of this node": "actualisé toutes les 10 minutes, valeurs de ce nœud"
+ "refreshed every 10 minutes, figures of this node": "actualisé toutes les 10 minutes, valeurs de ce nœud",
+ "text": "texte"
 });

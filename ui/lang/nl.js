@@ -698,5 +698,6 @@ I18n.add('nl', 'Nederlands', {
  "bytes per UTXO": "bytes per UTXO",
  "UTXO set on disk": "UTXO-set op schijf",
  "updated": "bijgewerkt",
- "refreshed every 10 minutes, figures of this node": "elke 10 minuten bijgewerkt, waarden van deze node"
+ "refreshed every 10 minutes, figures of this node": "elke 10 minuten bijgewerkt, waarden van deze node",
+ "text": "tekst"
 });

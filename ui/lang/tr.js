@@ -698,5 +698,6 @@ I18n.add('tr', 'Türkçe', {
  "bytes per UTXO": "UTXO başına bayt",
  "UTXO set on disk": "diskte UTXO seti",
  "updated": "güncellendi",
- "refreshed every 10 minutes, figures of this node": "10 dakikada bir güncellenir, bu node'un değerleri"
+ "refreshed every 10 minutes, figures of this node": "10 dakikada bir güncellenir, bu node'un değerleri",
+ "text": "Metin"
 });

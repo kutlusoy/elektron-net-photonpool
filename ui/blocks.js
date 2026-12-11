@@ -46,7 +46,27 @@ function copyHandler(root, offs) {
 }
 
 const pqTag = () => `<em class="pqtag" title="${esc(T('post-quantum output (witness version 2, SLH-DSA)'))}">PQ</em>`;
-const who = (o) => (o.address ? `<span class="who"><a class="addr" href="/address/${esc(o.address)}">${esc(o.address)}</a>${o.pq ? pqTag() : ''}</span>` : o.type === 'nulldata' ? `<span class="who">${span('dim', 'OP_RETURN')}${o.tag ? `<em class="optag">${esc(o.tag === 'witness commitment' ? 'Witness Commitment' : 'UTXO Attestation')}</em>` : ''}</span>` : span('dim', o.type ? o.type : T('no address')));
+// the text an OP_RETURN carries: its pushes joined and read as UTF-8, or '' when they are not plain text
+function opText(o) {
+  const h = o.script || '';
+  if (h.slice(0, 2) !== '6a') return '';
+  const b = (h.slice(2).match(/../g) || []).map((x) => parseInt(x, 16)), out = [];
+  for (let i = 0; i < b.length;) {
+    const c = b[i++];
+    let n;
+    if (c >= 1 && c <= 75) n = c;
+    else if (c === 0x4c) { n = b[i]; i += 1; } else if (c === 0x4d) { n = b[i] + b[i + 1] * 256; i += 2; } else return '';
+    if (n == null || i + n > b.length) return '';
+    out.push(...b.slice(i, i + n));
+    i += n;
+  }
+  try {
+    const t = new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(out));
+    return t && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(t) ? t : '';
+  } catch (_) { return ''; }
+}
+const opTxt = (o) => { const t = opText(o); return t ? `<em class="optxt" title="${esc(t)}">${esc(t.length > 48 ? t.slice(0, 47) + '...' : t)}</em>` : ''; };
+const who = (o) => (o.address ? `<span class="who"><a class="addr" href="/address/${esc(o.address)}">${esc(o.address)}</a>${o.pq ? pqTag() : ''}</span>` : o.type === 'nulldata' ? `<span class="who">${span('dim', 'OP_RETURN')}${o.tag ? `<em class="optag">${esc(o.tag === 'witness commitment' ? 'Witness Commitment' : 'UTXO Attestation')}</em>` : opTxt(o)}</span>` : span('dim', o.type ? o.type : T('no address')));
 
 // a list that shows the first entries and keeps the rest one tap away
 function folded(items, max, label) {
@@ -70,6 +90,8 @@ function dataRows(o) {
     rows.push(['height', num(height)], ['UTXO set hash', h.slice(at, at + 64)]);
     if (h.length > at + 64) rows.push(['extra bytes', h.slice(at + 64)]);
   }
+  const txt = opText(o);
+  if (txt) rows.unshift([T('text'), txt]);
   if (o.asm) rows.push(['ASM', o.asm]);
   if (h) rows.push(['HEX', h]);
   return rows.map(([k, v]) => `<div class="odr"><span class="dim">${esc(k)}</span> <span class="hash">${esc(v)}</span></div>`).join('');

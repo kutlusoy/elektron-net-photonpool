@@ -698,5 +698,6 @@ I18n.add('pl', 'Polski', {
  "bytes per UTXO": "bajty na UTXO",
  "UTXO set on disk": "zbiór UTXO na dysku",
  "updated": "zaktualizowano",
- "refreshed every 10 minutes, figures of this node": "odświeżane co 10 minut, wartości tego węzła"
+ "refreshed every 10 minutes, figures of this node": "odświeżane co 10 minut, wartości tego węzła",
+ "text": "tekst"
 });

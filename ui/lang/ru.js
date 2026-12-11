@@ -698,5 +698,6 @@ I18n.add('ru', 'Русский', {
  "bytes per UTXO": "байт на UTXO",
  "UTXO set on disk": "набор UTXO на диске",
  "updated": "обновлено",
- "refreshed every 10 minutes, figures of this node": "обновляется каждые 10 минут, значения этой ноды"
+ "refreshed every 10 minutes, figures of this node": "обновляется каждые 10 минут, значения этой ноды",
+ "text": "текст"
 });
