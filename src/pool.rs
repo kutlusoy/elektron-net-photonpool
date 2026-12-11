@@ -418,8 +418,8 @@ impl Pool {
         if syncing {
             bail!("node is still syncing (height {height})");
         }
-        if height < net.min_height {
-            bail!("node height {height} is below the attestation fix height {}", net.min_height);
+        if height + 1 < net.min_height {
+            bail!("node height {height} is below the attestation fix height {}: the next block is not covered yet", net.min_height);
         }
         let wallet = if cfg.payout.wallet.is_empty() { None } else { Some(crate::accounting::wallet_rpc(&cfg.node.rpc_url, &cfg.node.auth, &cfg.payout.wallet)?) };
         let mut addresses = cfg.pool.payout_addresses.clone();
