@@ -144,10 +144,18 @@ window.Flow3D = (() => {
     const chainGeo = track(new T.BoxGeometry(0.9, 0.9, 0.9)), chainMat = track(new T.MeshBasicMaterial({ color: col.c1, wireframe: true, transparent: true, opacity: 0.6 }));
     const chain = [];
     const placeChain = () => chain.forEach((c, i) => { c.tx = X.node - 2.6 - i * 1.5; });
-    const pushBlock = (gold) => {
-      const m = new T.Mesh(chainGeo, gold ? track(new T.MeshBasicMaterial({ color: col.warn, wireframe: true })) : chainMat);
+    const goldMat = track(new T.MeshBasicMaterial({ color: col.warn, wireframe: true }));
+    let lastGoldAt = -1e9;
+    // a block of this pool is one cube: when the node's new tip and the pool's find both arrive, they are the same block
+    const pushBlock = (isGold) => {
+      const now = performance.now();
+      if (isGold) {
+        lastGoldAt = now;
+        if (chain.length && chain[0].plain && now - chain[0].born < 8000) { chain[0].m.material = goldMat; chain[0].plain = false; return; }
+      }
+      const m = new T.Mesh(chainGeo, isGold ? goldMat : chainMat);
       m.position.set(X.node, -0.2, 0); m.scale.setScalar(0.01); add(m);
-      chain.unshift({ m, tx: X.node, born: performance.now() });
+      chain.unshift({ m, tx: X.node, born: now, plain: !isGold });
       while (chain.length > CHAIN) { const o = chain.pop(); world.remove(o.m); }
       placeChain();
     };
@@ -530,7 +538,7 @@ window.Flow3D = (() => {
         if (tot > 0) { st.okF = d.ok / tot; st.staleF = d.stale / tot; st.badF = d.bad / tot; }
       },
       tip(height) {
-        if (st.tip && height !== st.tip) { assemble = 0; pushBlock(false); ring(col.c3); flare = 1; }
+        if (st.tip && height !== st.tip) { assemble = 0; if (!gold && performance.now() - lastGoldAt > 8000) pushBlock(false); ring(col.c3); flare = 1; }
         if (height !== st.tip) { const l = label(tr('height') + ' ' + height, '#' + col.c3.getHexString(), 0.9); l.position.copy(heightLabel.position); world.remove(heightLabel); heightLabel.material.map.dispose(); heightLabel = add(l); track(l.material); }
         if (height !== st.tip || !st.infoDone) {
           const t = `${st.cands | 0} candidates attested${st.batchMs ? ' in ' + Math.round(st.batchMs) + ' ms' : ''}`;
